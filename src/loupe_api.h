@@ -48,6 +48,7 @@ int loupe_led(int button);                            /* 0 / 1 */
 
 /* audio context: interleaved stereo int16, frames a multiple of 32 */
 void loupe_audio(int16_t *lr, int frames);
+void loupe_audio_dry(int16_t *lr, int16_t *dry, int frames);   /* and dry: without the metronome (USB audio) */
 void loupe_audio_rt(int port, int byte);              /* a real-time byte (as loupe_midi_rt) that came in before the
                                                        * next loupe_audio: the clock followed to the block */
 

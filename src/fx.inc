@@ -312,6 +312,8 @@ static int fx_reverb(const int32_t *rev_in, int32_t *out)
 #define LIM_T 24000
 static int32_t comp_env, comp_g = 16384, comp_red;   /* comp_red: its pull before make-up (the meter) */
 static int32_t lim_l[CTL], lim_r[CTL], lim_pk, lim_g = 32768;   /* the limiter's block in hand, its peak, its gain (Q15) */
+static int32_t lim_c[CTL];                       /* (its metronome click, for the output without it: USB audio) */
+static uint8_t lim_ck;
 static int32_t fx_wet_g;         /* the bypass's fade: 0 (bypassed) .. 32768, a step a block */
 
 static int32_t soft(int32_t x)
@@ -324,7 +326,9 @@ static int32_t soft(int32_t x)
     return x < 0 ? -y : y;
 }
 
-static void fx_master(int32_t *l, int32_t *r, const int32_t *click, int16_t *out)
+/* out: the output; dry (if not NULL): the same without the metronome's click (USB audio, 12 Dec: the click went into
+ * OBS's recordings), as limited as out; ck: a click in this block */
+static void fx_master(int32_t *l, int32_t *r, const int32_t *click, int16_t *out, int16_t *dry, int ck)
 {
     int32_t mq = master_q(), a = fxg[FXG_BYPASS] ? 0 : fxg[FXG_COMP], g0 = comp_g, g1 = 16384, i, opk = 0;
     for (i = 0; i < CTL; i++) {
@@ -384,10 +388,22 @@ static void fx_master(int32_t *l, int32_t *r, const int32_t *click, int16_t *out
             }
             out[2 * i] = (int16_t)lp_clamp(soft(x), -32768, 32767);
             out[2 * i + 1] = (int16_t)lp_clamp(soft(y), -32768, 32767);
+            if (dry) {
+                if (lim_ck) {                    /* (the click taken out again, at the same gain) */
+                    int32_t c = g != 32768 ? (int32_t)(((int64_t)lim_c[i] * g) >> 15) : lim_c[i];
+                    dry[2 * i] = (int16_t)lp_clamp(soft(x - c), -32768, 32767);
+                    dry[2 * i + 1] = (int16_t)lp_clamp(soft(y - c), -32768, 32767);
+                } else {
+                    dry[2 * i] = out[2 * i];
+                    dry[2 * i + 1] = out[2 * i + 1];
+                }
+            }
             lim_l[i] = l[i];
             lim_r[i] = r[i];
+            lim_c[i] = click[i];
         }
         lim_pk = opk;
+        lim_ck = (uint8_t)ck;
     }
     comp_g = g1;
 }
@@ -473,6 +489,8 @@ static void fx_reset(void)
     comp_g = 16384;
     lp_memset(lim_l, 0, sizeof lim_l);
     lp_memset(lim_r, 0, sizeof lim_r);
+    lp_memset(lim_c, 0, sizeof lim_c);
+    lim_ck = 0;
     lim_pk = 0;
     lim_g = 32768;
     fx_wet_g = fxg[FXG_BYPASS] ? 0 : 32768;

@@ -1101,11 +1101,13 @@ void synth_prof_take(synth_prof_t *out)
     prof_clear = 1;
 }
 
-void synth_render(int16_t *lr, int frames)
+void synth_render(int16_t *lr, int frames) { synth_render_dry(lr, 0, frames); }
+
+void synth_render_dry(int16_t *lr, int16_t *dry, int frames)
 {
     mixctx_t m0;
     int32_t *mixl = m0.mixl, *mixr = m0.mixr, *rev_in = m0.rev_in, *dly_in = m0.dly_in, clk[LP_BLOCK];
-    int f, p, i;
+    int f, p, i, ck;
     for (f = 0; f + LP_BLOCK <= frames; f += LP_BLOCK) {
         extern void app_audio_block(void);
         void (*volatile looper_block_fn)(void) = app_audio_block;   /* (a pointer: from RAM to flash, see app.c) */
@@ -1156,7 +1158,8 @@ void synth_render(int16_t *lr, int frames)
         fx_buses(rev_in, dly_in, m0.mod_in, mixl, mixr);
         tp = PROF_NOW();
         lp_memset(clk, 0, sizeof clk);
-        if (click_amp > 64) {                        /* the click: after the effects and the compressor */
+        ck = click_amp > 64;
+        if (ck) {                        /* the click: after the effects and the compressor */
             int32_t a0 = click_amp, a1;
             click_amp = (int32_t)(((int64_t)click_amp * click_k) >> 16);
             a1 = click_amp;
@@ -1166,7 +1169,7 @@ void synth_render(int16_t *lr, int frames)
                 clk[i] = (((osc_sine(click_ph) * a) >> 17) * click_level / 127) * master_q() >> 12;
             }
         }
-        fx_master(mixl, mixr, clk, lr + f * 2);
+        fx_master(mixl, mixr, clk, lr + f * 2, dry ? dry + f * 2 : 0, ck);
         tq = PROF_NOW();
         prof.t[PR_MST] += tq - tp;
         prof.t[PR_TOTAL] += tq - tb;

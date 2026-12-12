@@ -341,17 +341,21 @@ void loupe_audio_rt(int port, int byte)
         looper_clock_in(port, byte);             /* (the audio context: the looper's own) */
 }
 
-void loupe_audio(int16_t *lr, int frames)
+void loupe_audio(int16_t *lr, int frames) { loupe_audio_dry(lr, 0, frames); }
+
+void loupe_audio_dry(int16_t *lr, int16_t *dry, int frames)
 {
     if (susp_req) {
         lp_memset(lr, 0, (uint32_t)frames * 4u);
+        if (dry)
+            lp_memset(dry, 0, (uint32_t)frames * 4u);
         susp_ack = 1;
         return;
     }
     susp_ack = 0;
     {   /* through a pointer: on the keyboard the render runs from RAM, further than a direct call reaches */
-        void (*volatile render)(int16_t *, int) = synth_render;
-        render(lr, frames);
+        void (*volatile render)(int16_t *, int16_t *, int) = synth_render_dry;
+        render(lr, dry, frames);
     }
 }
 

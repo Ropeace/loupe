@@ -16,7 +16,7 @@
 #include "remote.h"
 #include "mirror.h"
 
-static int16_t *wav;
+static int16_t *wav, *wav_dry;                   /* (wav_dry: the same without the metronome, USB audio's) */
 static long wav_frames, wav_cap;
 static uint32_t now_ms;
 static long frame_pos;
@@ -69,8 +69,13 @@ static void run_frames(long n)
         if (wav_frames + f > wav_cap) {
             wav_cap = wav_cap ? wav_cap * 2 : 1 << 20;
             wav = realloc(wav, (size_t)wav_cap * 2 * sizeof(int16_t));
+            wav_dry = realloc(wav_dry, (size_t)wav_cap * 2 * sizeof(int16_t));
         }
-        loupe_audio(buf, f);
+        {
+            int16_t dry[128 * 2];
+            loupe_audio_dry(buf, dry, f);
+            memcpy(wav_dry + wav_frames * 2, dry, sizeof dry);
+        }
         drain_midi();
         memcpy(wav + wav_frames * 2, buf, sizeof buf);
         wav_frames += f;
@@ -186,7 +191,7 @@ static void write_wav(const char *path)
     fclose(f);
 }
 
-static int peak_in(long from, long to)
+static int peak_of(const int16_t *w, long from, long to)
 {
     int pk = 0;
     long i;
@@ -195,12 +200,13 @@ static int peak_in(long from, long to)
     if (to > wav_frames)
         to = wav_frames;
     for (i = from; i < to; i++) {
-        int a = abs(wav[i * 2]);
+        int a = abs(w[i * 2]);
         if (a > pk)
             pk = a;
     }
     return pk;
 }
+static int peak_in(long from, long to) { return peak_of(wav, from, to); }
 
 static void tap_key(int idx, int vel, int hold_ms)
 {
@@ -3266,16 +3272,19 @@ int main(int argc, char **argv)
         loupe_pad(2, 100, 1); loupe_pad(2, 100, 0);
         {   /* the count-in: four clicks, the first on the press (it went missing: three heard, 2 Dec) */
             long c0 = frame_pos, bf = (long)LP_SR * 600 / LP.bpm10;
-            int j, heard = 0;
+            int j, heard = 0, usb = 0;
             run_ms(20);
             CHECK(LP.met_on, "recording: the metronome as CHORD left it (on)");
             run_to_tick(-1);
             for (j = 0; j < 4; j++) {
                 int pk = peak_in(c0 + j * bf, c0 + j * bf + LP_SR / 50);
-                printf("   count-in beat %d: peak %d\n", j + 1, pk);
+                int pd = peak_of(wav_dry, c0 + j * bf, c0 + j * bf + LP_SR / 50);
+                printf("   count-in beat %d: peak %d, USB audio %d\n", j + 1, pk, pd);
                 heard += pk > 1000;                  /* (a click ~2200; without it ~300) */
+                usb = pd > usb ? pd : usb;
             }
             CHECK(heard == 4, "the count-in clicks four times, the first beat too");
+            CHECK(usb < 600, "USB audio: no metronome (12 Dec)");
         }
         run_to_tick(200);
         tap_key(0, 100, 200);

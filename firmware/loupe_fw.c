@@ -496,18 +496,18 @@ void fm1_alnk0_irq(void)                                /* via isr_alnk0 (hal/fm
         int32_t *o = &abuf[half * HALF_WORDS];
         uac_render_start();
         for (b = 0; b < HALF_FRAMES; b += LP_BLOCK) {
-            int16_t pcm[2u * LP_BLOCK];
+            int16_t pcm[2u * LP_BLOCK], dry[2u * LP_BLOCK];
             int32_t *w = o + 2u * b;
             uint32_t due = t0 + (HALF_FRAMES + b) * DAC_TICKS;   /* when this block plays */
             mo.tick = due;
             midi_in_drain();
-            loupe_audio(pcm, (int)LP_BLOCK);
+            loupe_audio_dry(pcm, dry, (int)LP_BLOCK);
             midi_out_drain(due);
             for (i = 0; i < 2u * LP_BLOCK; i++)
-                w[i] = pcm[i];
-            uac_tap(w, dac_lo0, LP_BLOCK);                 /* USB audio: the same output */
+                w[i] = dry[i];
+            uac_tap(w, dac_lo0, LP_BLOCK);                 /* USB audio: the output without the metronome (12 Dec) */
             for (i = 0; i < 2u * LP_BLOCK; i++)
-                w[i] *= 128;                               /* Q15 -> 24 bit, Skiff's level */
+                w[i] = pcm[i] * 128;                       /* Q15 -> 24 bit, Skiff's level */
         }
         fm1_audio_ack_half();
         loupe_scan_ticks(t5_nested_ticks);                 /* (the CPU page: the key scan inside the render) */
