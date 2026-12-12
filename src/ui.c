@@ -946,7 +946,7 @@ static void len_text(char *out, int len, int big)
 /* ---- the GLOBE page: a settings list, one row a setting, its knob in a disc on the left (knobs 1 and 8 share
    the tempo row: the beats and the tenths; knob 5 has none since the metronome's auto-off went, 4 Dec); the knob
    turned last lights its row. Six rows of 34 pixels from y = 25; GL_MID: a row's middle. */
-static int gl_y0 = 25, gl_rh = 34, gl_n = 6;   /* the list's geometry: GLOBE 6 rows of 34, LOOP 8 of 27 (5 Dec) */
+static int gl_y0 = 25, gl_rh = 30, gl_n = 7;   /* the list's geometry: GLOBE 7 rows of 30 (12 Dec), LOOP 8 of 27 */
 #define GL_Y0 gl_y0
 #define GL_ROW gl_rh
 #define GL_ROWS gl_n
@@ -1021,8 +1021,8 @@ static void global_page(void)
     int k = APP.last_knob < 8 ? APP.last_knob : 0, y, on, i;
     char b[12], right[20] = "LOUPE";
     gl_y0 = 25;
-    gl_rh = 34;
-    gl_n = 6;
+    gl_rh = 30;
+    gl_n = 7;
     if (APP.load) {                               /* (the keyboard: the audio's CPU share) */
         right[0] = 0;
         scat(right, "CPU ");
@@ -1070,11 +1070,14 @@ static void global_page(void)
     gfx_fill(126, y + GL_MID - 2, 72, 5, C_LANE);
     gfx_fill(126, y + GL_MID - 2, 72 * APP.met_level / 127, 5, GL_LIT(on));
 
-    y = gl_row(4, 5, "CLOCK", k == 5);
+    y = gl_row(4, 4, "METRONOME ON USB", k == 4);   /* (12 Dec: off, so OBS and a DAW record without it) */
+    gl_switch(y, APP.usb_click, k == 4);
+
+    y = gl_row(5, 5, "CLOCK", k == 5);
     gl_choice(y, clocks, app_has_trs_in() ? 3 : 2, LP.clock_src == CLK_USB ? 1 : LP.clock_src == CLK_TRS ? 2 : 0, k == 5);
 
     on = k == 6;
-    y = gl_row(5, 6, "THEME", on);
+    y = gl_row(6, 6, "THEME", on);
     for (i = 0; i < LP_NTHEMES; i++) {           /* a swatch a theme, the chosen one framed */
         int x = 232 - LP_NTHEMES * 9 - (LP_NTHEMES - 1) * 3 + i * 12;
         if (i == APP.theme)

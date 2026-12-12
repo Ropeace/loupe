@@ -84,6 +84,7 @@ static volatile uint8_t sc_trig;
 static uint8_t sc_att;
 static int32_t sc_r1, sc_x;                  /* the pull at this block's end (Q15); the release's way along (Q16) */
 #include "drums.inc"
+static uint8_t click_usb;                        /* (fx_master: the click on the dry output, USB audio, too) */
 #include "fx.inc"
 #include "modfx.inc"
 static int32_t click_amp, click_k, click_level = 90;
@@ -631,6 +632,7 @@ void synth_set_level(int p, int v)
 }
 void synth_set_mute_live(int p, int on) { part[p].mute_live = (uint8_t)(on != 0); }
 void synth_set_click_level(int v) { click_level = lp_clamp(v, 0, 127); }
+void synth_set_usb_click(int on) { click_usb = (uint8_t)(on != 0); }
 void synth_bend(int p, int v14)
 {
     v14 = lp_clamp(v14, 0, 16383);

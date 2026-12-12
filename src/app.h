@@ -60,6 +60,7 @@ typedef struct {
     int8_t cur_slot;             /* the slot last saved or loaded (-1 none) */
     slot_info_t slots[LP_SLOTS];
     uint8_t theme;               /* the accent colour (THEME_*), a device setting */
+    uint8_t usb_click;           /* the metronome on USB audio too (GLOBE knob 5; a device setting; 12 Dec) */
     uint8_t copy_on;             /* copy track: waiting for the destination's pad (until copy_until) */
     int8_t copy_pending;         /* the destination waiting for its second press (it has a loop), -1 none */
     uint32_t copy_until;

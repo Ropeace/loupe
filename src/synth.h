@@ -134,6 +134,7 @@ typedef struct {
 void synth_init(void);
 void synth_render(int16_t *lr, int frames);           /* interleaved stereo, frames a multiple of LP_BLOCK */
 void synth_render_dry(int16_t *lr, int16_t *dry, int frames);   /* and dry: the same without the metronome (USB) */
+void synth_set_usb_click(int on);                     /* the metronome on dry too (GLOBE: METRONOME ON USB) */
 
 /* the CPU measure (the keyboard: TIMER4 ticks, 24 MHz; elsewhere all 0): each stage of the render summed over the
  * blocks since the last take, the voices each part had summed the same way; the UI's CPU page takes it every second */

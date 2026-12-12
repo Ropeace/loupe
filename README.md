@@ -108,8 +108,9 @@ Like Ableton's: each track has a loop for each of 8 scenes (a verse, a chorus, a
   twice a beat at three. **OCT- and OCT+ together** reset it (to 0, a bass to -1); with SHIFT, the loop's transpose
 - **transpose** (SHIFT + OCT, or the loop page's knob 8): the selected loop moves by semitones (up to two octaves
   either way) without losing anything; what you play into it while transposed lands where it sounds
-- **GLOBE**: the metronome's auto-off (it goes off as a first take closes) and the **theme** (yellow, white, teal,
-  pink, blue, green, red, purple). They and the clock source are kept as the device's settings
+- **GLOBE**: **METRONOME ON USB** (knob 5; off: the headphones and line out have the click, USB audio, what OBS or
+  a DAW records, doesn't) and the **theme** (yellow, white, teal, pink, blue, green, red, purple). They, the clock
+  source and the master volume are kept as the device's settings; CHORD alone switches the metronome
 - sessions keep the sends, effects, transpose, arp and note repeat (format 2; step 6's sessions still load)
 
 ## Sync, External tracks and sessions (step 6)

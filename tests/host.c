@@ -3243,13 +3243,17 @@ int main(int argc, char **argv)
         btn(BTN_PLAY);
         run_ms(50);
 
-        /* the GLOBE page; knob 5 has nothing (the metronome's auto-off went: CHORD alone switches it, 4 Dec) */
+        /* the GLOBE page; knob 5: the metronome on USB audio too (12 Dec; the metronome itself is CHORD's) */
         btn(BTN_GLOBE);
         {
             int m = LP.met_on;
             loupe_encoder(4, 1);
             run_ms(10);
-            CHECK(LP.met_on == m, "Global knob 5: nothing (the metronome is CHORD's)");
+            CHECK(LP.met_on == m && APP.usb_click, "Global knob 5: METRONOME ON USB on (the metronome still CHORD's)");
+            shot("45_global_usb_click");
+            loupe_encoder(4, -1);
+            run_ms(10);
+            CHECK(!APP.usb_click, "Global knob 5: METRONOME ON USB off");
         }
         turn(6, 1, 3);                           /* THEME: PINK */
         shot("45_global_theme");
@@ -3285,6 +3289,12 @@ int main(int argc, char **argv)
             }
             CHECK(heard == 4, "the count-in clicks four times, the first beat too");
             CHECK(usb < 600, "USB audio: no metronome (12 Dec)");
+            synth_set_usb_click(1);              /* GLOBE: METRONOME ON USB */
+            run_to_tick(200);
+            j = peak_of(wav_dry, c0 + 4 * bf, c0 + 4 * bf + LP_SR / 50);
+            CHECK(j > 1000, "USB audio: the metronome when METRONOME ON USB is on");
+            printf("   the bar's first beat on USB audio, switched on: %d\n", j);
+            synth_set_usb_click(0);
         }
         run_to_tick(200);
         tap_key(0, 100, 200);

@@ -573,8 +573,8 @@ int upatch_save(void)
 }
 
 /* ---------------------------------------------------------- device settings --- */
-/* "LSET", version 1, theme, met_auto, clock_src, the master volume + 1 (0: none, older files), 0 x 7, a checksum (the
- * sum of the 15 bytes before it) */
+/* "LSET", version 1, theme, met_auto, clock_src, the master volume + 1 (0: none, older files), the metronome on USB
+ * audio (12 Dec; 0 in older files: off), 0 x 6, a checksum (the sum of the 15 bytes before it) */
 int settings_load(settings_t *out)
 {
     uint8_t b[16];
@@ -595,6 +595,7 @@ int settings_load(settings_t *out)
     out->met_auto = (uint8_t)(b[6] != 0);
     out->clock_src = (uint8_t)(b[7] <= CLK_TRS ? b[7] : CLK_INT);
     out->master = b[8] ? (uint8_t)((b[8] - 1) & 127) : 0xFF;
+    out->usb_click = (uint8_t)(b[9] != 0);
     return 1;
 }
 
@@ -606,6 +607,7 @@ int settings_save(const settings_t *in)
     b[6] = in->met_auto;
     b[7] = in->clock_src;
     b[8] = in->master <= 127 ? (uint8_t)(in->master + 1) : 0;
+    b[9] = in->usb_click;
     for (k = 0; k < 15; k++)
         sum += b[k];
     b[15] = (uint8_t)sum;

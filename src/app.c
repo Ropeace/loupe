@@ -655,6 +655,8 @@ void loupe_init(void)
             looper_set_clock(st.clock_src == CLK_TRS && (caps & LP_CAP_NO_TRS_IN) ? CLK_INT : st.clock_src);
             if (st.master <= 127)
                 synth_set_fx(FXG_MASTER, st.master);
+            APP.usb_click = st.usb_click;
+            synth_set_usb_click(st.usb_click);
         }
     }
     upatch_load();                               /* the user patch bank (none yet: all empty) */
@@ -1779,7 +1781,12 @@ static void knob_turn(int k, int delta, int pick)
         } else if (k == 3) {
             APP.met_level = (uint8_t)lp_clamp(APP.met_level + delta * 4, 0, 127);
             push(OP_CLICK, APP.met_level, 0, 0);
-        } else if (k == 5 && pick) {             /* (knob 5: nothing; the metronome is CHORD's alone, 4 Dec) */
+        } else if (k == 4 && pick) {             /* the metronome on USB audio too (12 Dec: off, OBS recorded it) */
+            APP.usb_click = pick > 0;
+            synth_set_usb_click(APP.usb_click);
+            toast(APP.usb_click ? "METRONOME ON USB: ON" : "METRONOME ON USB: OFF");
+            settings_changed();
+        } else if (k == 5 && pick) {
             int src = lp_clamp(LP.clock_src + (pick > 0 ? 1 : -1), CLK_INT, caps & LP_CAP_NO_TRS_IN ? CLK_USB : CLK_TRS);
             if (src != LP.clock_src) {
                 push(OP_CLKSRC, src, 0, 0);
@@ -2007,6 +2014,7 @@ void loupe_control(uint32_t now)
         st.met_auto = 0;                         /* (the metronome's auto-off, gone: CHORD alone switches it) */
         st.clock_src = LP.clock_src;
         st.master = (uint8_t)synth_fx(FXG_MASTER);
+        st.usb_click = APP.usb_click;
         settings_save(&st);
         APP.settings_at = 0;
     }

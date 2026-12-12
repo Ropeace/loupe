@@ -389,7 +389,7 @@ static void fx_master(int32_t *l, int32_t *r, const int32_t *click, int16_t *out
             out[2 * i] = (int16_t)lp_clamp(soft(x), -32768, 32767);
             out[2 * i + 1] = (int16_t)lp_clamp(soft(y), -32768, 32767);
             if (dry) {
-                if (lim_ck) {                    /* (the click taken out again, at the same gain) */
+                if (lim_ck && !click_usb) {      /* (the click taken out again, at the same gain) */
                     int32_t c = g != 32768 ? (int32_t)(((int64_t)lim_c[i] * g) >> 15) : lim_c[i];
                     dry[2 * i] = (int16_t)lp_clamp(soft(x - c), -32768, 32767);
                     dry[2 * i + 1] = (int16_t)lp_clamp(soft(y - c), -32768, 32767);
