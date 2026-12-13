@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+/* Copyright (C) 2026 Marius Tarceatu (Loupe) */
 /* Loupe: the wavetable synth (included by synth.c after strings.inc; 10 Dec). Loupe's own code and waves
  * (tools/gen_waves.py):
  *

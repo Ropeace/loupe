@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+/* Copyright (C) 2026 Marius Tarceatu (Loupe) */
 /* Loupe: the Library's link over USB MIDI SysEx (remote.c has the protocol) */
 #ifndef LOUPE_REMOTE_H
 #define LOUPE_REMOTE_H

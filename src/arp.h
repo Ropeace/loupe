@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+/* Copyright (C) 2026 Marius Tarceatu (Loupe) */
 /* Loupe: the arpeggiator and note repeat. Both take the notes played on a track and play notes of their own on the
  * tempo's grid, which are heard and recorded like played notes (the spec: "Arpeggiator output" and "Note repeat"
  * are recorded into the loop; the loop plays them back as notes, not through the arp again).

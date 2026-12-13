@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+/* Copyright (C) 2026 Marius Tarceatu (Loupe) */
 /* Loupe: each track's own effects (included by synth.c before render_part; 10 Dec), between its sound and its fader:
  *
  *   LCUT   a low cut (12 dB/oct): off, or 20 Hz .. ~1 kHz

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Marius Tarceatu (Loupe)
 """The wavetable engine's tables (src/wave_tables.h, 10 Dec): 8 banks of 8 single-cycle waves, Loupe's own, made
 here from their formulas: BASIC (sine, triangle, saw, square, pulses), PULSE (widths 50 % to 4 %), SYNC (a saw
 hard-synced at rising ratios), FM (a sine phase-modulated, the index rising, then at twice the rate), VOCAL (the

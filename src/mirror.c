@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+/* Copyright (C) 2026 Marius Tarceatu (Loupe) */
 /* Loupe: the screen mirror (5 Dec). While the computer's Screen page (web/screen.html) asks for it, the screen goes to
  * it over USB MIDI SysEx (remote.c frames it: F0 7D 4C 50 49 seq data F7, the data packed 7 in 8), so it can be shown
  * large and recorded. The link carries ~80 KB/s and a whole screen is 115 KB, so only what changed goes: the screen

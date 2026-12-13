@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Marius Tarceatu (Loupe)
 // The Library page: the keyboard's songs and user patches saved as files on this computer and written back
 // (Web MIDI with SysEx; the protocol is web/loupe-link.js, the keyboard's side src/remote.c).
 import * as L from './loupe-link.js';

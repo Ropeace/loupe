@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Marius Tarceatu (Loupe)
 """The DX7 keys' bank: Loupe's own 6-operator patches (no factory ROM data of any instrument) with the knob
 settings each preset starts from.
 

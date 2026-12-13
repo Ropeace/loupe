@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Marius Tarceatu (Loupe)
 // The Install page: Loupe onto an SMK-37 (or an update of it, or M-VAVE's V016 back) from the browser, over Web MIDI.
 // The update protocol is Skiff's (fm1ota.js, fm1pkg.js: the keyboard asks for the package piece by piece, the page
 // answers; the keyboard's own update loader writes it, never the calibration). The packages come with the site

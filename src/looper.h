@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+/* Copyright (C) 2026 Marius Tarceatu (Loupe) */
 /* Loupe: the looper engine. Eight MIDI loop tracks against one tempo.
  *
  * Time: a global tick counter (LP_PPQN a quarter note) runs while the transport plays; it is negative during the

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+/* Copyright (C) 2026 Marius Tarceatu (Loupe) */
 /* Loupe: the VA synth (included by synth.c after dsp.c, the parts and the time helpers).
  *
  * Per voice: two oscillators (saw, square with pulse width, triangle, sine), OSC 2 tuned in semitones and

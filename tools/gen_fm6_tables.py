@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Marius Tarceatu (Loupe)
 """The DX7 keys' tables: msfa's start-up tables (third_party/felucca-fm6/fm6_core.c), precomputed so the
 firmware needs no float.
 

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Marius Tarceatu (Loupe)
 // The Screen page: the keyboard's screen on this computer, large, to watch, record (with the keyboard's sound) or
 // capture with OBS. The keyboard sends the tiles that change (src/mirror.c) over Web MIDI SysEx; web/screen-link.js
 // rebuilds the screen from them.

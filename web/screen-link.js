@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Marius Tarceatu (Loupe)
 // The Screen page's copy of the keyboard's screen: the tile frames src/mirror.c sends (their formats are there),
 // decoded into 240 x 240 RGB565 and RGBA for a canvas; format 2's frames held and shown at a steady delay. Used by screen.js and by tests/library_test.mjs.
 import { HDR, unpack7 } from './loupe-link.js';

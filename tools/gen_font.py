@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Marius Tarceatu (Loupe)
 """Rasterise the UI fonts into src/font_data.h (4-bit anti-aliased glyphs, ASCII 32..126).
 
     python3 tools/gen_font.py            (needs Pillow; the output is committed, so builds don't need it)

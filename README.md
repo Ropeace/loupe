@@ -329,7 +329,7 @@ layer, update loader and browser installer code Loupe builds on. Font: Barlow Co
 
 ## License
 
-GPL-3.0-only. See [LICENSE](LICENSE). Third-party parts keep their own licenses (`third_party/*`). The firmware
+Copyright (C) 2026 Marius Tarceatu. GPL-3.0-only. See [LICENSE](LICENSE). Third-party parts keep their own licenses (`third_party/*`). The firmware
 packages also carry three JieLi AC79 SDK files (uboot.boot, cfg_tool.bin, eq_cfg_hw.bin), under the Apache License 2.0
 ([LICENSES/Apache-2.0.txt](LICENSES/Apache-2.0.txt)), which the Install page ships beside them.
 

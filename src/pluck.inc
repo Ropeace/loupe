@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+/* Copyright (C) 2026 Marius Tarceatu (Loupe) */
 /* Loupe: plucked strings (included by synth.c after mallet.inc; 9 Dec). Loupe's own code on the Karplus-Strong idea
  * (a delay line as long as the note's period, fed back through a gentle low-pass: a burst of noise in it rings as a
  * string does):

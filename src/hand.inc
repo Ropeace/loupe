@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+/* Copyright (C) 2026 Marius Tarceatu (Loupe) */
 /* Loupe: the PERC kit's hand percussion (5 Dec; included by drums.inc after drum_voice.c). The drum machine's voices
  * the kit used were far from the instruments; these are built after the instruments themselves:
  *  - STRUCK: congas, bongos, timbales, cowbell, agogos, clave, woodblock, triangle. Up to six decaying modes,

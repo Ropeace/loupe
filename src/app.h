@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+/* Copyright (C) 2026 Marius Tarceatu (Loupe) */
 /* Loupe: the control side's state (app.c), read by the UI (ui.c). */
 #ifndef LOUPE_APP_H
 #define LOUPE_APP_H

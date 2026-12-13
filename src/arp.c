@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+/* Copyright (C) 2026 Marius Tarceatu (Loupe) */
 /* Loupe: the arpeggiator and note repeat (see arp.h). */
 #include "arp.h"
 #include "looper.h"

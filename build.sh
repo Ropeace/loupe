@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Marius Tarceatu (Loupe)
 # Loupe's firmware build: one package for each SMK-37 model (tools/build_fw.py), in build/:
 #   loupe-smk37-elite.fwsc   SMK-37 Elite
 #   loupe-smk37-pro.fwsc     SMK-37 Pro (and the Starrykey 37 Play)

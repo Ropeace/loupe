@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Marius Tarceatu (Loupe)
 # Build the browser emulator into build/web/ (index.html, emu.js, worklet.js, loupe.wasm) and the Library page
 # (library.html, library.js, loupe-link.js: the keyboard's songs and patches to files and back, over Web MIDI) and the
 # Screen page (screen.html, screen.js, screen-link.js: the keyboard's screen shown large and recorded) and the Install

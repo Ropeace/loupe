@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Marius Tarceatu (Loupe)
 // Loupe emulator: the SMK-37 panel in the page. Every control sends its event to the worklet, which runs the
 // firmware core; the screen, LEDs and pad colours come back from it.
 'use strict';

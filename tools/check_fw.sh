@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Marius Tarceatu (Loupe)
 # The firmware's sources checked on the host (no JieLi toolchain): the platform and the core parsed as freestanding
 # 32-bit C with the chip's defines, every warning on. Catches what the real build would refuse, in seconds.
 set -euo pipefail

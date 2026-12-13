@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+/* Copyright (C) 2026 Marius Tarceatu (Loupe) */
 /* Loupe: the string machine (included by synth.c after pluck.inc; 9 Dec). The 1970s string ensemble's sound,
  * Loupe's own code:
  *

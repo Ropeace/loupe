@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Marius Tarceatu (Loupe)
 // The Screen page (web/screen.html, screen.js) in headless Chrome, its Web MIDI wired to the host's simulated keyboard
 // (build/host --remote-sim): it connects, asks for format 2, and the picture it draws is the keyboard's screen, after a
 // page change too. Not part of tools/test.sh (it needs Playwright and Chrome):   node tests/screen_page.mjs

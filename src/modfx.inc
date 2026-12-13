@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+/* Copyright (C) 2026 Marius Tarceatu (Loupe) */
 /* Loupe: the third shared effect (included by synth.c after fx.inc; 10 Dec): a chorus or a flanger, fed by each
  * track's MOD send (as the reverb and the delay are by theirs), its wet back into the mix in stereo.
  *

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+/* Copyright (C) 2026 Marius Tarceatu (Loupe) */
 /* Loupe: MIDI out. The audio context queues whole messages (clock as master, the External tracks' notes and CCs);
  * the platform takes them with loupe_midi_out and sends them on its ports. A single-producer, single-consumer byte
  * ring: a message that doesn't fit is dropped whole. */

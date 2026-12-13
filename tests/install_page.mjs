@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Marius Tarceatu (Loupe)
 // The Install page (web/install.html, install.js) in headless Chrome against a simulated keyboard on Web MIDI: the
 // update protocol as an SMK-37 speaks it (identity, then "the keyboard asks, the page answers" reads; its update
 // loader; the restart), with Loupe-like packages written into the site by tools/site_packages.mjs.

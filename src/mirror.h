@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+/* Copyright (C) 2026 Marius Tarceatu (Loupe) */
 /* Loupe: the screen mirror (mirror.c): the keyboard's screen on the computer, for the Screen page (web/screen.html) */
 #ifndef LOUPE_MIRROR_H
 #define LOUPE_MIRROR_H

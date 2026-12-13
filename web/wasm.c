@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+/* Copyright (C) 2026 Marius Tarceatu (Loupe) */
 /* Loupe in the browser: the core compiled to WebAssembly, run inside an AudioWorklet (web/worklet.js).
  * The same sources as the firmware; this file only exports the API to JavaScript. */
 #include "loupe_api.h"

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Marius Tarceatu (Loupe)
 """Build Loupe for the M-VAVE SMK-37: the app, the update loader and an installable .fwsc package.
 
   tools/build_fw.py [--model elite|pro|mke] [--release X.Y | --diag]

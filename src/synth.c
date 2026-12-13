@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+/* Copyright (C) 2026 Marius Tarceatu (Loupe) */
 /* Loupe: the sound host. Felucca-Engines' DSP (MIT) is compiled into this file as its README describes: the host's
  * definitions, the tables, the engine header, dsp.c; then Loupe's engines on it (va.inc, drums.inc). */
 #include "synth.h"

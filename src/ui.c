@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+/* Copyright (C) 2026 Marius Tarceatu (Loupe) */
 /* Loupe: the screen (240 x 240). Drawn as a whole scene per band (gfx.c clips). Reads the app, the looper and the
  * synth; changes nothing. Layout: the spec's "Screen and UI" section and its mockups. */
 #include "app.h"

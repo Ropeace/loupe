@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+/* Copyright (C) 2026 Marius Tarceatu (Loupe) */
 /* Loupe: the DX7 keys (included by synth.c after va.inc).
  *
  * Six-operator FM: msfa (Dexed's core, Google Inc. and Pascal Gauthier, Apache-2.0) as Felucca ported it to integer

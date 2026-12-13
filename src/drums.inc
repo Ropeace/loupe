@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+/* Copyright (C) 2026 Marius Tarceatu (Loupe) */
 /* Loupe: the drum engine (included by synth.c after dsp.c).
  *
  * The voices are Felucca's (third_party/felucca-drums/drum_voice.c, Leo Kuroshita, GPL-3.0): damped sines, noise

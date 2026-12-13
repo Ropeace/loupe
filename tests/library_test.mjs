@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Marius Tarceatu (Loupe)
 // The Library page's link (web/loupe-link.js) against the keyboard's own code: build/host --remote-sim runs src/remote.c
 // with the real sessions and patch bank, frames in and out as hex lines. Run by tools/test.sh after the host tests.
 import { spawn } from 'node:child_process';

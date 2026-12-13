@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+/* Copyright (C) 2026 Marius Tarceatu (Loupe) */
 /* Loupe: the looper engine (see looper.h for the model). Audio context only, except the queries. */
 #include "looper.h"
 

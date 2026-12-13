@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+/* Copyright (C) 2026 Marius Tarceatu (Loupe) */
 /* Loupe: the control side. Maps the SMK-37's keys, pads, knobs, faders, wheels and buttons to looper and sound
  * actions (the spec's "Controls" section), and queues what the audio side must do. */
 #include "loupe_api.h"

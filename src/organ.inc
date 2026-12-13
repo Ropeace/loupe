@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+/* Copyright (C) 2026 Marius Tarceatu (Loupe) */
 /* Loupe: the organ (included by synth.c after keys.inc; 9 Dec). A tonewheel organ's sound, Loupe's own code:
  *
  *   drawbars    eight knobs, 0..8 as on the real thing (3 dB a step): 16' 5 1/3' 8' 4' 2 2/3' 2' 1 3/5' 1' (the 1'

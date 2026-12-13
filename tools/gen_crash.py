@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Marius Tarceatu (Loupe)
 """The kits' crash (src/crash_sample.h): a 16-inch crash cymbal modelled on the computer and kept as a recording
 (9 Dec: the keyboard's live voices, six resonances a sound, made a crash of filtered hiss; Marius picked this one,
 "A", of three). Modal synthesis: 2400 partials, their density rising with frequency as a plate's modes do, the power

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Marius Tarceatu (Loupe)
 // Loupe's Library link: the keyboard's SysEx protocol (src/remote.c has it in full) and the files it moves.
 // Used by library.html in the browser (Web MIDI) and by tests/library_test.mjs (against the C core).
 

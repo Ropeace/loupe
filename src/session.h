@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+/* Copyright (C) 2026 Marius Tarceatu (Loupe) */
 /* Loupe: sessions in the platform's save slots (session.c). Control context. */
 #ifndef LOUPE_SESSION_H
 #define LOUPE_SESSION_H

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Marius Tarceatu (Loupe)
 // Loupe emulator: runs the firmware core (loupe.wasm) on the audio thread, as the audio interrupt runs it on the
 // keyboard. Inputs arrive as messages from the page; the screen, LEDs and pad colours go back as messages.
 class LoupeProcessor extends AudioWorkletProcessor {

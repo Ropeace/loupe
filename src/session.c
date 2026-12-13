@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+/* Copyright (C) 2026 Marius Tarceatu (Loupe) */
 /* Loupe: sessions. Everything a jam is: the 8 tracks (their loops as they sound now, quantize, swing, overdub or
  * replace, mute, transpose, engine, preset, every parameter, the sends, level, the arp), the tempo and the global
  * settings (loop closing, count-in, metronome, the effects, note repeat). The undo history is not kept: a loaded

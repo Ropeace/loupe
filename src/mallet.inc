@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+/* Copyright (C) 2026 Marius Tarceatu (Loupe) */
 /* Loupe: the mallets (included by synth.c after organ.inc; 9 Dec). Struck bars, tines and bells, Loupe's own code:
  * each note is a few modes (decaying sines at the model's ratios to the note: a marimba's 1 : 4 : 10, a free bar's
  * 1 : 2.76 : 5.40 : 8.93, a bell's hum, prime, tierce and nominal ...), struck together:

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+/* Copyright (C) 2026 Marius Tarceatu (Loupe) */
 /* Loupe: what a platform (the browser emulator, the SMK-37) calls. Two contexts:
  *   control: the input calls, loupe_control, the screen and LED queries (a main loop);
  *   audio:   loupe_audio (the audio interrupt / worklet), which runs the looper and the synth.

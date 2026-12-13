@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+/* Copyright (C) 2026 Marius Tarceatu (Loupe) */
 /* Loupe: band-based drawing. The screen (240 x 240, RGB565) is drawn one horizontal band at a time into a small
  * buffer, so the hardware needs no full frame buffer: the UI draws its whole scene once per band and every
  * primitive clips to the band. Anti-aliased text blends into what is already in the band. */

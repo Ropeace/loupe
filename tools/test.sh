@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Marius Tarceatu (Loupe)
 # Host tests: the real core on a computer, scripted (tests/host.c), with the address and undefined-behaviour checks.
 set -euo pipefail
 cd "$(dirname "$0")/.."

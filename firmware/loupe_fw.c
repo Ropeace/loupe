@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+/* Copyright (C) 2026 Marius Tarceatu (Loupe) */
 /* Loupe on the M-VAVE SMK-37 (Elite, Pro, MKE-P37): the platform. The board layer is Skiff's (firmware/skiff/,
  * GPL-3.0-only: Leo Kuroshita / Hügelton Instruments' Felucca, genkigenki's SMK-37 port, illuminus5's Skiff),
  * taken as it is: the input scan, the screen, the pads' LEDs, the audio codec, USB (MIDI, audio, the update

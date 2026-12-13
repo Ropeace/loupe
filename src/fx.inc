@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+/* Copyright (C) 2026 Marius Tarceatu (Loupe; the delay and reverb: Leo Kuroshita, below) */
 /* Loupe: the effects, included in synth.c after Felucca-Engines' dsp.c (mulq15, clamp, osc_sine, CTL, FS). Every
  * part sends into two shared buses (its FX_REV and FX_DLY; a drum sound has its own reverb send as well), a tempo
  * delay and a hall reverb; their wet comes back into the mix, and the mix goes through the master: its level, a

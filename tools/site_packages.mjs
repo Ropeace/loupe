@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Marius Tarceatu (Loupe)
 // The Install page's packages: copies a firmware build's three packages into the site and writes
 // firmware/packages.json beside them (each package's model, identity, size and SHA-256, the build's version and commit),
 // with the licences the packages need (GPL-3.0; Apache-2.0 for the JieLi SDK files they carry).

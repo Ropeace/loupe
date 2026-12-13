@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+/* Copyright (C) 2026 Marius Tarceatu (Loupe) */
 /* Loupe host test: runs the real core on a computer with scripted input, checks the looper's behaviour, and writes
  * screenshots (build/shots/NAME.ppm) and the audio (build/session.wav) to look at and listen to.
  * Build: tools/test.sh */

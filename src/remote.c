@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+/* Copyright (C) 2026 Marius Tarceatu (Loupe) */
 /* Loupe: the Library's link (5 Dec). The computer's Library page (web/library.html, Web MIDI in Chrome or Edge)
  * backs up the session slots and the user patch bank as files and writes them back, over USB MIDI SysEx:
  *
