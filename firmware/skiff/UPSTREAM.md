@@ -47,7 +47,9 @@ Local changes (marked "Loupe, local change" in the files):
   stayed open, and the wait for the update loader opened every port each second: Chrome froze on Windows going
   from V016 to update mode: it was in update mode all along, and a new Chrome finished the install); while it
   waits, the running firmware's port is left alone until the computer says it has gone (the probe that hung);
-  the loader is waited for 60 s (was 30), 5 s after the switch (was 3) (2026-12-13).
+  the loader is waited for 60 s (was 30), 5 s after the switch (was 3). If that port never goes within 15 s
+  (Windows from V016: Chrome never saw the restart; update mode sat on the same port as "Felucca Update"), the
+  page stops and says to open Chrome again and finish the install; the log is kept in the browser (2026-12-13).
 - `web/fm1pkg.js`: M-VAVE's SMK-37 Elite V016 file (pinned by its SHA-256) is accepted for the way back, with the
   Pro's; the refusal names both.
 

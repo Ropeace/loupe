@@ -34,6 +34,14 @@ const logStart = (what) => {
   log(`${what}, ${new Date().toISOString()}, ${navigator.userAgent}`);
 };
 const logEnd = (how) => { log(`ENDED: ${how}`); logT0 = 0; };
+// (an install from V016 that stopped halfway for a new Chrome: the next visit, within the hour, says to finish it)
+const FINISHKEY = 'loupe-install-finish';
+(() => {
+  let at = 0;
+  try { at = +(localStorage.getItem(FINISHKEY) || 0); localStorage.removeItem(FINISHKEY); } catch (_) { /* (none) */ }
+  if (at && Date.now() - at < 3600000)
+    say('Carry on: the keyboard should still be in update mode. Click Connect, then Finish the install.', 'ok');
+})();
 (() => {                                         // a run that didn't end, last time: shown once, the box open
   let old = '';
   try {
@@ -136,6 +144,10 @@ const MSG = {
   unfinished: "The write didn't finish. The keyboard stays in update mode: replug the USB cable (straight into the "
     + 'computer), switch it on and press the button again: it carries on.',
   lost: 'The USB connection was lost. Plug it back in and press Install again: it carries on.',
+  samedevice: 'Halfway there: the keyboard is in update mode now (its screen says so), but on Windows M-VAVE\'s '
+    + 'firmware and its update mode look like the same device, so Chrome didn\'t see it restart. Keep the keyboard '
+    + 'on and plugged in. Close Chrome completely (every window), open this page again, click Connect and press '
+    + 'Finish the install.',
   noloader: 'The keyboard in update mode was not found. Leave the keyboard on and plugged in: close Chrome completely '
     + '(every window), open this page again and connect. The button says Finish the install: press it. If it happens '
     + 'again, open Details and send what it says.',
@@ -260,7 +272,7 @@ async function install() {
   $('bar').value = 0;
   try {
     const up = new Updater(m, log);
-    logStart(`install (${OTA_REV}; the page: ${manifest && manifest.commit ? manifest.commit.slice(0, 7) : '?'})`);
+    logStart(`install (${OTA_REV}; packages ${manifest && manifest.commit ? manifest.commit.slice(0, 7) : '?'})`);
     if (m.addEventListener) m.addEventListener('statechange', portLog);
     const dev = await up.find();
     if (!dev) { say(MSG.notfound, 'err'); return; }
@@ -286,6 +298,9 @@ async function install() {
     if (logT0) logEnd('done');
   } catch (e) {
     sayErr(e);
+    if (e && e.code === 'samedevice') {           // (the next visit says where it stands)
+      try { localStorage.setItem(FINISHKEY, String(Date.now())); } catch (_) { /* (none) */ }
+    }
     if (logT0) logEnd('error: ' + (e && (e.code || e.message)));
   } finally {
     if (m.removeEventListener) m.removeEventListener('statechange', portLog);

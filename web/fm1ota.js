@@ -16,7 +16,7 @@ const UPGRADE = [0xF0, 0x22, 0x24, 0x35, 0x7F, 0xF7];
 const MAXDATA = 512;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const IS_OTA = (id) => /^ota-/i.test(id.model);
-export const OTA_REV = "loupe 13 Dec b";             // ((Loupe) which installer ran: in the log)
+export const OTA_REV = "loupe 13 Dec c";             // ((Loupe) which installer ran: in the log)
 // two models ("ota-" aside) are exactly the same: a package installs only on its own model (the SMK-37 Pro,
 // SMK-37 Elite, MKE-P37 and STARRYKEY-37 PLAY builds each on their own model, never an FM-1 and an SMK).
 // Hyphens do not count: STARRYKEY-37 PLAY's package identity is "STARRYKEY37 PLAY_nnn", without them (the
@@ -225,10 +225,20 @@ export class Updater {
     this.seen = new Set();
     this.verbose = true;
     try {
+    this.stale = false;
     while (Date.now() < end) {
       if (!gone && (old.gone || old.port.state === "disconnected" || !this.access.inputs.has(old.port.id))) {
         gone = true;
         this.log(`the running firmware's port (${old.port.name}) has gone`);
+      }
+      // ((Loupe) 13 Dec, Marius's logs, Windows, from V016: this Chrome never saw the keyboard restart. It kept
+      // "SMK-37 Elite Midi" (input-8) listed, connected, no port ever going or coming, while Windows had update mode
+      // there as "Felucca Update" (the same input-8, as a new Chrome showed at once and finished the install with).
+      // A message to the stale port froze the tab: wait no longer, say to open Chrome again)
+      if (!gone && old.until && Date.now() > old.until) {
+        this.log(`the running firmware's port (${old.port.name}) never went: the computer didn't see the restart`);
+        this.stale = true;
+        return null;
       }
       const now = [...this.access.inputs.values()].map((i) => `${i.name} (${i.state})`).join(", ");
       if (now !== ports) this.log(`MIDI inputs: ${(ports = now) || "none"}`);
@@ -282,7 +292,7 @@ export class Updater {
     dev.link.send(UPGRADE);
     await sleep(2000);
     const s1 = await this.serve(dev.link, image, 0xE0000000, 8000, (n) => step("verify", n));
-    const old = { port: dev.link.input, gone: false };
+    const old = { port: dev.link.input, gone: false, until: Date.now() + 15000 };
     const onState = (e) => {                            // ((Loupe) the moment it goes, even if it comes back as fast)
       if (e.port && e.port.id === old.port.id && e.port.state === "disconnected") old.gone = true;
     };
@@ -301,6 +311,8 @@ export class Updater {
     } finally {
       if (this.access.removeEventListener) this.access.removeEventListener("statechange", onState);
     }
+    if (!ota && this.stale)                             // ((Loupe) it is in update mode: a new Chrome finds it)
+      throw fail("samedevice", "the device is in update mode, but this browser didn't see it restart: close the browser completely, open the page again and finish the install");
     if (!ota) {                                         // ((2.2, #83) what the computer showed meanwhile, for a report)
       const seen = this.seen.size ? ` (MIDI ports seen: ${[...this.seen].join(", ")})` : " (no MIDI ports seen)";
       throw fail("noloader", "the update loader did not appear. Replug the USB cable and press Install again: the device stays in update mode until it is finished." + seen, seen);

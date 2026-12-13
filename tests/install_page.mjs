@@ -157,7 +157,13 @@ function fakeKeyboard() {
         setTimeout(() => F.boot(id, 'Felucca Update'), 300);
         return;
       }
-      if (addr === 0xE0000000 && F.zombieMs) {
+      if (addr === 0xE0000000 && F.sameDevice) {
+        // (13 Dec, Marius's log) Windows from V016: update mode is the same device to the computer, so its port stays,
+        // "connected", never seen to go; to this Chrome it is dead (a message to it froze the tab)
+        const zo = [...access.outputs.values()].find((o) => o.name === F.input.name);
+        zo.send = () => { F.zombieHit++; };
+        F.identity = F.loader;
+      } else if (addr === 0xE0000000 && F.zombieMs) {
         // (13 Dec) as V016 on Windows: the old port still listed, connected, while the loader comes up beside it;
         // a message to it never comes back (Chrome froze). Gone after zombieMs
         const zi = F.input, zo = [...access.outputs.values()].find((o) => o.name === zi.name);
@@ -202,7 +208,7 @@ const state = () => page.evaluate(() => {
 const plug = (o) => page.evaluate((o) => {
   const F = window.__fake;
   Object.assign(F, { bad: 0, served: 0, writes: 0, drops: o.drops || [], refuseAfter: o.refuseAfter || 0,
-    zombieMs: o.zombieMs || 0, zombieHit: 0,
+    zombieMs: o.zombieMs || 0, zombieHit: 0, sameDevice: !!o.sameDevice,
     expect: o.expect ? Uint8Array.from(o.expect) : null, loader: o.loader || null, back: o.back || null,
     backName: o.backName || null });
   document.getElementById('log').textContent = '';
@@ -239,6 +245,25 @@ try {
     && s.bad === 0 && s.writes === 6 && /verify/.test(s.log) && /reboot/.test(s.log),
     `install from stock V016: checked, written, back as Loupe (${((Date.now() - t0) / 1000).toFixed(1)} s, ${s.status})`);
   check(s.btn === 'Update Loupe' && s.fw === 'Loupe, a development build', 'after it: the keyboard shown as Loupe, Update');
+
+  // (13 Dec, Marius's log) V016 on Windows, update mode the same device: the page stops after ~15 s, says to open
+  // Chrome again; the new Chrome (a reload, the keyboard in update mode on fresh ports) finishes it
+  await plug({ identity: 'SMK-37 Elite_016', name: 'SMK-37 Elite Midi', expect: img('elite'), ...LOUPE,
+    name: 'SMK-37 Elite Midi', sameDevice: true });
+  await run('#connect');
+  const t1 = Date.now();
+  s = await run('#install');
+  const zh2 = await page.evaluate(() => window.__fake.zombieHit);
+  check(/^Halfway there/.test(s.status) && zh2 === 0 && Date.now() - t1 < 30000 && /never went/.test(s.log),
+    `from V016, update mode the same device: stops in ${((Date.now() - t1) / 1000).toFixed(0)} s, says to reopen Chrome, never writes to the dead port`);
+  await page.reload();
+  await page.waitForFunction(() => document.getElementById('build').textContent.length > 0);
+  check(/^Carry on/.test(await text('#status')), 'the page opened again: "Carry on ... Finish the install"');
+  await plug({ identity: 'ota-SMK-37 Elite_800', name: 'SMK-37 Elite Midi', ...LOUPE, expect: img('elite') });
+  s = await run('#connect');
+  check(s.btn === 'Finish the install', 'connected: Finish the install');
+  s = await run('#install');
+  check(/^Done/.test(s.status) && s.bad === 0 && s.identity === 'SMK-37 Elite_800', 'finished: Loupe installed');
 
   // (13 Dec) V016 on Windows: its port stays listed for 8 s while update mode comes up; it is never written to
   await plug({ identity: 'SMK-37 Elite_016', name: 'SMK-37 Elite', expect: img('elite'), ...LOUPE, name: 'SMK-37 Elite',
