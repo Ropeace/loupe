@@ -4,7 +4,7 @@
 // The update protocol is Skiff's (fm1ota.js, fm1pkg.js: the keyboard asks for the package piece by piece, the page
 // answers; the keyboard's own update loader writes it, never the calibration). The packages come with the site
 // (firmware/packages.json, written by the pages workflow from the newest firmware build of main).
-import { Updater, IS_OTA, sameModel, packageFor, needsStockUpdate, stockRefusal } from './fm1ota.js';
+import { Updater, IS_OTA, OTA_REV, sameModel, packageFor, needsStockUpdate, stockRefusal } from './fm1ota.js';
 import { productOf, logicalImage, validateStockPackage, sha256hex } from './fm1pkg.js';
 
 const $ = (id) => document.getElementById(id);
@@ -16,7 +16,44 @@ function say(msg, kind) {
   s.textContent = msg;
   s.className = kind || 'muted';
 }
-const log = (t) => { $('log').textContent += t + '\n'; };
+// the log, also kept in this browser as it goes (13 Dec: from V016 the tab froze while it waited for update mode, and
+// what it was doing went with it): the next visit shows a run that didn't end, to copy and send
+const LOGKEY = 'loupe-install-log';
+let logT0 = 0;
+const keep = (t) => {
+  try { localStorage.setItem(LOGKEY, (localStorage.getItem(LOGKEY) || '').slice(-60000) + t + '\n'); } catch (_) { /* (none) */ }
+};
+const log = (t) => {
+  const line = logT0 ? `${((performance.now() - logT0) / 1000).toFixed(2).padStart(7)} ${t}` : t;
+  $('log').textContent += line + '\n';
+  if (logT0) keep(line);
+};
+const logStart = (what) => {
+  try { localStorage.setItem(LOGKEY, ''); } catch (_) { /* (none) */ }
+  logT0 = performance.now();
+  log(`${what}, ${new Date().toISOString()}, ${navigator.userAgent}`);
+};
+const logEnd = (how) => { log(`ENDED: ${how}`); logT0 = 0; };
+(() => {                                         // a run that didn't end, last time: shown once, the box open
+  let old = '';
+  try {
+    old = localStorage.getItem(LOGKEY) || '';
+    if (old && !/ENDED: /.test(old)) localStorage.setItem(LOGKEY, old + 'ENDED: shown after the page was opened again\n');
+  } catch (_) { /* (none) */ }
+  if (!old || /ENDED: /.test(old)) return;
+  $('log').textContent = "The last install on this computer didn't finish (the page froze or was closed). Its log, "
+    + 'to send if you report it (Copy the log):\n' + old + '\n';
+  $('log').closest('details').open = true;
+})();
+$('copy-log').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText($('log').textContent);
+    $('copy-log').textContent = 'Copied';
+  } catch (_) {
+    $('copy-log').textContent = "Couldn't copy: select the text";
+  }
+  setTimeout(() => { $('copy-log').textContent = 'Copy the log'; }, 2000);
+});
 const lock = (on) => {
   writing = on;
   // (the page's state on <body>: data-busy while it talks to the keyboard, data-runs counts what it finished)
@@ -117,17 +154,24 @@ const sayErr = (e) => {
 };
 
 // the bar: the check the running firmware makes takes the first 5 %, the loader's write the rest
-const stepper = () => (k, a) => {
-  log(`${k} ${a ?? ''}`);
-  if (k === 'start') say('Starting…');
-  if (k === 'verify') { say('Checking the package…'); $('bar').value = Math.min(5, a * 5 / 80); }
-  if (k === 'loader') say('Switching to update mode… (the screen says UPDATE MODE)');
-  if (k === 'write') { say(`Writing… ${Math.round(a)} % (keep it plugged in and switched on)`); $('bar').value = 5 + a * 0.95; }
-  if (k === 'dropped') say('The connection dropped. The keyboard stays in update mode: plug it back in (or switch it '
-    + 'on) and it carries on. Waiting…', 'err');
-  if (k === 'resume') say(`Carrying on with the write (try ${a})…`);
-  if (k === 'reboot') say('Restarting…');
-  if (k === 'done') $('bar').value = 100;
+const stepper = () => {
+  let lastPct = -10, verifies = 0;
+  return (k, a) => {
+    // (the log: a write's progress every 5 %, the check's every 10th read; the rest each time)
+    if (k === 'write' ? a - lastPct >= 5 || a >= 100 : k === 'verify' ? verifies++ % 10 === 0 : true) {
+      if (k === 'write') lastPct = a;
+      log(`${k} ${typeof a === 'number' ? Math.round(a) : a ?? ''}`);
+    }
+    if (k === 'start') say('Starting…');
+    if (k === 'verify') { say('Checking the package…'); $('bar').value = Math.min(5, a * 5 / 80); }
+    if (k === 'loader') say('Switching to update mode… (the screen says UPDATE MODE)');
+    if (k === 'write') { say(`Writing… ${Math.round(a)} % (keep it plugged in and switched on)`); $('bar').value = 5 + a * 0.95; }
+    if (k === 'dropped') say('The connection dropped. The keyboard stays in update mode: plug it back in (or switch it '
+      + 'on) and it carries on. Waiting…', 'err');
+    if (k === 'resume') say(`Carrying on with the write (try ${a})…`);
+    if (k === 'reboot') say('Restarting…');
+    if (k === 'done') $('bar').value = 100;
+  };
 };
 
 async function access() {
@@ -216,8 +260,11 @@ async function install() {
   $('bar').value = 0;
   try {
     const up = new Updater(m, log);
+    logStart(`install (${OTA_REV}; the page: ${manifest && manifest.commit ? manifest.commit.slice(0, 7) : '?'})`);
+    if (m.addEventListener) m.addEventListener('statechange', portLog);
     const dev = await up.find();
     if (!dev) { say(MSG.notfound, 'err'); return; }
+    log(`found ${dev.id.text} on ${dev.name}`);
     dev.link.close();
     const entry = packageFor(entries, dev.id.model);
     if (!entry) { showDevice(dev.id); return; }
@@ -236,11 +283,20 @@ async function install() {
     say('Done: Loupe is installed. The keyboard shows its start screen, then its main screen.', 'ok');
     const back = await up.find((id) => !IS_OTA(id));
     if (back) { back.link.close(); showDevice(back.id); say('Done: Loupe is installed. Enjoy!', 'ok'); }
+    if (logT0) logEnd('done');
   } catch (e) {
     sayErr(e);
+    if (logT0) logEnd('error: ' + (e && (e.code || e.message)));
   } finally {
+    if (m.removeEventListener) m.removeEventListener('statechange', portLog);
+    if (logT0) logEnd('stopped');
     lock(false);
   }
+}
+// (every port the computer adds, takes away or changes while it installs: in the log)
+function portLog(e) {
+  const p = e.port;
+  if (p) log(`port ${p.type} "${p.name}" ${p.id.slice(0, 12)}: ${p.state}${p.connection ? ' / ' + p.connection : ''}`);
 }
 
 // ---------------------------------------------------------- back to stock ---

@@ -317,6 +317,22 @@ try {
     s = await run('#stock-go');
     check(/already runs that firmware/.test(s.status), 'the way back on a keyboard already on V016: nothing to do');
   }
+  {   // (13 Dec) the log kept in the browser: a finished run ends ENDED; one that froze is shown on the next visit
+    const kept = await page.evaluate(() => localStorage.getItem('loupe-install-log') || '');
+    check(/install \(loupe 13 Dec/.test(kept) && /ENDED: /.test(kept), 'the install log kept in the browser, ended');
+    await page.evaluate(() => localStorage.setItem('loupe-install-log', '   0.00 install (test)\n   9.00 loader\n'
+      + '  14.10   probe "SMK-37 Elite" abc: open\n'));
+    await page.reload();
+    await page.waitForFunction(() => document.getElementById('build').textContent.length > 0);
+    const shown = await page.evaluate(() => ({ text: document.getElementById('log').textContent,
+      open: document.getElementById('log').closest('details').open }));
+    check(/didn't finish/.test(shown.text) && /probe "SMK-37 Elite" abc: open/.test(shown.text) && shown.open,
+      "a run that froze: its log shown after the page is opened again, Details open");
+    await page.reload();
+    await page.waitForFunction(() => document.getElementById('build').textContent.length > 0);
+    const again = await page.evaluate(() => document.getElementById('log').textContent);
+    check(!/didn't finish/.test(again), 'and only once');
+  }
   check(errors.length === 0, 'no page errors' + (errors.length ? ': ' + errors.join('; ') : ''));
 } catch (e) {
   check(false, 'install page: ' + (e.stack || e));

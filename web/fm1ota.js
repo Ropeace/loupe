@@ -16,6 +16,7 @@ const UPGRADE = [0xF0, 0x22, 0x24, 0x35, 0x7F, 0xF7];
 const MAXDATA = 512;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const IS_OTA = (id) => /^ota-/i.test(id.model);
+export const OTA_REV = "loupe 13 Dec b";             // ((Loupe) which installer ran: in the log)
 // two models ("ota-" aside) are exactly the same: a package installs only on its own model (the SMK-37 Pro,
 // SMK-37 Elite, MKE-P37 and STARRYKEY-37 PLAY builds each on their own model, never an FM-1 and an SMK).
 // Hyphens do not count: STARRYKEY-37 PLAY's package identity is "STARRYKEY37 PLAY_nnn", without them (the
@@ -195,15 +196,19 @@ export class Updater {
     for (const input of this.access.inputs.values()) {
       this.seen.add(`${input.name || "?"}${input.state === "disconnected" ? " (disconnected)" : ""}`);
       if (input.state === "disconnected") continue;
-      if (skip && input.id === skip) continue;
+      if (skip && input.id === skip) { if (this.verbose) this.log(`  skip "${input.name}" (the old port)`); continue; }
       // never probe other gear ((2.5, #83) "FMini-1 Update": macOS's name for the SMK-37's update loader)
       // (Loupe, local change: "loupe", the name Loupe's USB gives its port)
       if (!/fm-1|fmini|smk|elite|mke-p37|starry|felucca|ota|composite|sinco|usb-midi|loupe/i.test(input.name || "")) continue;
       const output = outs.find((o) => o.name === input.name && o.state !== "disconnected");
       if (!output) continue;
-      try { await input.open(); await output.open(); } catch (_) { continue; }
+      const v = this.verbose ? (t) => this.log(`  ${t}`) : () => {};   // ((Loupe) each step, for a hang)
+      v(`probe "${input.name}" ${input.id.slice(0, 12)} (${input.connection || "?"}): open`);
+      try { await input.open(); await output.open(); } catch (e) { v(`open failed: ${e && e.message}`); continue; }
+      v("opened: who are you?");
       const link = new Link(input, output);
       const id = await handshake(link, 2);
+      v(id ? `answer: ${id.text}` : "no answer");
       if (id && (!filter || filter(id))) return { link, id, name: input.name };
       link.close();
     }
@@ -218,6 +223,8 @@ export class Updater {
     const end = Date.now() + ms;
     let gone = !old, ports = "";
     this.seen = new Set();
+    this.verbose = true;
+    try {
     while (Date.now() < end) {
       if (!gone && (old.gone || old.port.state === "disconnected" || !this.access.inputs.has(old.port.id))) {
         gone = true;
@@ -230,6 +237,9 @@ export class Updater {
       await sleep(1000);
     }
     return null;
+    } finally {
+      this.verbose = false;
+    }
   }
 
   // serve read requests until the device asks for one of the finish addresses; stops early
