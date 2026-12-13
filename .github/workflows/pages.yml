@@ -11,7 +11,7 @@ on:
   workflow_run:
     workflows: [build]
     types: [completed]
-    branches: [main, 'v[0-9]*']     # (a tag's build: its head_branch is the tag)
+    # (no branches filter: it didn't match a tag's build, 13 Dec; the job's if: picks main and vX.Y tags)
   workflow_dispatch:
 
 permissions:
@@ -20,13 +20,15 @@ permissions:
   pages: write
   id-token: write
 
+# (only the runs that deploy share the group: another branch's skipped run cancels nothing)
 concurrency:
-  group: pages
+  group: ${{ (github.event_name == 'workflow_dispatch' || github.event.workflow_run.head_branch == 'main' || startsWith(github.event.workflow_run.head_branch, 'v')) && 'pages' || format('pages-skip-{0}', github.run_id) }}
   cancel-in-progress: true
 
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+      && (github.event.workflow_run.head_branch == 'main' || startsWith(github.event.workflow_run.head_branch, 'v')))
     runs-on: ubuntu-24.04
     steps:
       - name: The firmware build to publish
