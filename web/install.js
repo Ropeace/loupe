@@ -99,8 +99,9 @@ const MSG = {
   unfinished: "The write didn't finish. The keyboard stays in update mode: replug the USB cable (straight into the "
     + 'computer), switch it on and press the button again: it carries on.',
   lost: 'The USB connection was lost. Plug it back in and press Install again: it carries on.',
-  noloader: 'The keyboard in update mode was not found. Replug the cable straight into the computer and press '
-    + 'Install again (it stays in update mode until it is finished).',
+  noloader: 'The keyboard in update mode was not found. Leave the keyboard on and plugged in: close Chrome completely '
+    + '(every window), open this page again and connect. The button says Finish the install: press it. If it happens '
+    + 'again, open Details and send what it says.',
   noreturn: 'The keyboard did not come back. Switch it off, unplug it, plug it in and switch it on.',
   mismatch: 'Written, but the keyboard reports another firmware: ',
   badreq: 'The keyboard asked for something outside the package. Nothing more was sent: press Install again.',

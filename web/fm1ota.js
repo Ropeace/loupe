@@ -188,12 +188,14 @@ export class Updater {
     this.seen = new Set();                            // ((2.2, #83) the MIDI inputs a wait saw: said when nothing came)
   }
 
-  // every in/out pair with the same port name that answers the handshake
-  async find(filter) {
+  // every in/out pair with the same port name that answers the handshake. (Loupe) skip: a port id not to touch
+  // (the running firmware's, until it has gone: see install())
+  async find(filter, skip) {
     const outs = [...this.access.outputs.values()];
     for (const input of this.access.inputs.values()) {
       this.seen.add(`${input.name || "?"}${input.state === "disconnected" ? " (disconnected)" : ""}`);
       if (input.state === "disconnected") continue;
+      if (skip && input.id === skip) continue;
       // never probe other gear ((2.5, #83) "FMini-1 Update": macOS's name for the SMK-37's update loader)
       // (Loupe, local change: "loupe", the name Loupe's USB gives its port)
       if (!/fm-1|fmini|smk|elite|mke-p37|starry|felucca|ota|composite|sinco|usb-midi|loupe/i.test(input.name || "")) continue;
@@ -208,11 +210,22 @@ export class Updater {
     return null;
   }
 
-  async waitFor(filter, ms) {
+  // (Loupe) old: { port, gone }: the running firmware's input port, left alone until the computer says it has
+  // gone (a statechange to disconnected, caught by install(); or it shows disconnected, or is no longer listed).
+  // Coming from V016, Chrome on Windows froze: the wait probed that port each second while the keyboard restarted
+  // into update mode, and a message sent to it then never returned
+  async waitFor(filter, ms, old) {
     const end = Date.now() + ms;
+    let gone = !old, ports = "";
     this.seen = new Set();
     while (Date.now() < end) {
-      const dev = await this.find(filter);
+      if (!gone && (old.gone || old.port.state === "disconnected" || !this.access.inputs.has(old.port.id))) {
+        gone = true;
+        this.log(`the running firmware's port (${old.port.name}) has gone`);
+      }
+      const now = [...this.access.inputs.values()].map((i) => `${i.name} (${i.state})`).join(", ");
+      if (now !== ports) this.log(`MIDI inputs: ${(ports = now) || "none"}`);
+      const dev = await this.find(filter, gone ? null : old.port.id);
       if (dev) return dev;
       await sleep(1000);
     }
@@ -259,15 +272,25 @@ export class Updater {
     dev.link.send(UPGRADE);
     await sleep(2000);
     const s1 = await this.serve(dev.link, image, 0xE0000000, 8000, (n) => step("verify", n));
-    dev.link.close();
-    if (!s1.finished) {
-      const e = fail(s1.lost ? "lost" : "stopped", `the device ${s1.lost ? "was disconnected" : "stopped"} after ${s1.served} requests: nothing was written`);
-      e.served = s1.served;                             // ((2.0.2) where it stopped: stockRefusal)
-      throw e;
+    const old = { port: dev.link.input, gone: false };
+    const onState = (e) => {                            // ((Loupe) the moment it goes, even if it comes back as fast)
+      if (e.port && e.port.id === old.port.id && e.port.state === "disconnected") old.gone = true;
+    };
+    if (this.access.addEventListener) this.access.addEventListener("statechange", onState);
+    dev.link.close();                                   // ((Loupe) its ports closed now, before the keyboard restarts)
+    let ota;
+    try {
+      if (!s1.finished) {
+        const e = fail(s1.lost ? "lost" : "stopped", `the device ${s1.lost ? "was disconnected" : "stopped"} after ${s1.served} requests: nothing was written`);
+        e.served = s1.served;                           // ((2.0.2) where it stopped: stockRefusal)
+        throw e;
+      }
+      step("loader");
+      await sleep(5000);                                // ((Loupe) the restart, and Windows finding the new device)
+      ota = await this.waitFor((id) => id.model === "ota-" + model, this.loaderWaitMs, old);
+    } finally {
+      if (this.access.removeEventListener) this.access.removeEventListener("statechange", onState);
     }
-    step("loader");
-    await sleep(5000);                                  // ((Loupe) the restart, and Windows finding the new device)
-    const ota = await this.waitFor((id) => id.model === "ota-" + model, this.loaderWaitMs);
     if (!ota) {                                         // ((2.2, #83) what the computer showed meanwhile, for a report)
       const seen = this.seen.size ? ` (MIDI ports seen: ${[...this.seen].join(", ")})` : " (no MIDI ports seen)";
       throw fail("noloader", "the update loader did not appear. Replug the USB cable and press Install again: the device stays in update mode until it is finished." + seen, seen);

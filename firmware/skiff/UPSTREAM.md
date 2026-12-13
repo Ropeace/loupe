@@ -45,7 +45,9 @@ Local changes (marked "Loupe, local change" in the files):
 - `loader/ldr_screen.c`: the update mode screen names the Loupe installer (Skiff's says the Skiff installer).
 - `web/fm1ota.js`: the installer also probes MIDI ports named "Loupe". A link's close() closes its ports (they
   stayed open, and the wait for the update loader opened every port each second: Chrome froze on Windows going
-  from V016 to update mode); the loader is waited for 60 s (was 30), 5 s after the switch (was 3) (2026-12-13).
+  from V016 to update mode: it was in update mode all along, and a new Chrome finished the install); while it
+  waits, the running firmware's port is left alone until the computer says it has gone (the probe that hung);
+  the loader is waited for 60 s (was 30), 5 s after the switch (was 3) (2026-12-13).
 - `web/fm1pkg.js`: M-VAVE's SMK-37 Elite V016 file (pinned by its SHA-256) is accepted for the way back, with the
   Pro's; the refusal names both.
 

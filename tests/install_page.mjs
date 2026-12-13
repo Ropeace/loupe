@@ -98,8 +98,8 @@ function fakeKeyboard() {
   F.unplug = () => {
     for (const m of [access.inputs, access.outputs]) { for (const p of m.values()) p.state = 'disconnected'; m.clear(); }
   };
-  F.boot = (identity, name) => {
-    F.unplug();
+  F.boot = (identity, name, keep) => {
+    if (!keep) F.unplug();
     F.identity = identity; F.waiting = null; F.queue = [];
     const id = Math.random().toString(36).slice(2);
     const input = { id: 'i' + id, name, state: 'connected', onmidimessage: null, open: async () => {} };
@@ -157,7 +157,19 @@ function fakeKeyboard() {
         setTimeout(() => F.boot(id, 'Felucca Update'), 300);
         return;
       }
-      if (addr === 0xE0000000) setTimeout(() => F.boot(F.loader, 'Felucca Update'), 300);
+      if (addr === 0xE0000000 && F.zombieMs) {
+        // (13 Dec) as V016 on Windows: the old port still listed, connected, while the loader comes up beside it;
+        // a message to it never comes back (Chrome froze). Gone after zombieMs
+        const zi = F.input, zo = [...access.outputs.values()].find((o) => o.name === zi.name);
+        zo.send = () => { F.zombieHit++; };
+        zi.onmidimessage = null;
+        setTimeout(() => F.boot(F.loader, 'Felucca Update', true), 300);
+        setTimeout(() => {
+          zi.state = zo.state = 'disconnected';
+          access.inputs.delete(zi.id);
+          access.outputs.delete(zo.id);
+        }, F.zombieMs);
+      } else if (addr === 0xE0000000) setTimeout(() => F.boot(F.loader, 'Felucca Update'), 300);
       else if (addr === 0xF0000000) setTimeout(() => F.boot(F.back, F.backName), 300);
       else next();
     }
@@ -190,6 +202,7 @@ const state = () => page.evaluate(() => {
 const plug = (o) => page.evaluate((o) => {
   const F = window.__fake;
   Object.assign(F, { bad: 0, served: 0, writes: 0, drops: o.drops || [], refuseAfter: o.refuseAfter || 0,
+    zombieMs: o.zombieMs || 0, zombieHit: 0,
     expect: o.expect ? Uint8Array.from(o.expect) : null, loader: o.loader || null, back: o.back || null,
     backName: o.backName || null });
   document.getElementById('log').textContent = '';
@@ -226,6 +239,15 @@ try {
     && s.bad === 0 && s.writes === 6 && /verify/.test(s.log) && /reboot/.test(s.log),
     `install from stock V016: checked, written, back as Loupe (${((Date.now() - t0) / 1000).toFixed(1)} s, ${s.status})`);
   check(s.btn === 'Update Loupe' && s.fw === 'Loupe, a development build', 'after it: the keyboard shown as Loupe, Update');
+
+  // (13 Dec) V016 on Windows: its port stays listed for 8 s while update mode comes up; it is never written to
+  await plug({ identity: 'SMK-37 Elite_016', name: 'SMK-37 Elite', expect: img('elite'), ...LOUPE, name: 'SMK-37 Elite',
+    zombieMs: 8000 });
+  await run('#connect');
+  s = await run('#install');
+  const zh = await page.evaluate(() => window.__fake.zombieHit);
+  check(/^Done: Loupe is installed/.test(s.status) && s.bad === 0 && s.writes === 6 && zh === 0,
+    `install from V016, its old port lingering: the loader found beside it, the old one never written to (${zh} sends)`);
 
   await plug({ identity: 'SMK-37 Elite_800', ...LOUPE, expect: img('elite'), drops: [3] });
   s = await run('#install');
