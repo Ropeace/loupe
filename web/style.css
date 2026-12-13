@@ -22,6 +22,9 @@ kbd { background: #26262c; border: 1px solid #3a3a42; border-bottom-width: 2px; 
 .chip { background: #24252b; color: var(--ink); border: 1px solid #383943; border-radius: 8px; padding: 6px 12px; font: inherit; cursor: pointer; }
 .chip:hover { border-color: #55565f; }
 .chip.check { display: inline-flex; gap: 6px; align-items: center; cursor: default; }
+a.chip { text-decoration: none; }
+.chip.kofi { color: #ff6f6b; border-color: #4a3034; }
+.chip.kofi:hover { border-color: #ff6f6b; }
 
 #stage { position: relative; padding: 8px 12px 0; overflow: hidden; }
 #device { position: absolute; top: 8px; left: 0; width: 1180px; transform-origin: top left; background: linear-gradient(#202126, var(--body)); border: 1px solid var(--body-edge);

@@ -288,6 +288,10 @@ try {
     && s.bad === 0 && s.writes === 6 && /verify/.test(s.log) && /reboot/.test(s.log),
     `install from stock V016: checked, written, back as Loupe (${((Date.now() - t0) / 1000).toFixed(1)} s, ${s.status})`);
   check(s.btn === 'Update Loupe' && s.fw === 'Loupe, a development build', 'after it: the keyboard shown as Loupe, Update');
+  check(await page.evaluate(() => !document.getElementById('thanks').classList.contains('hidden')
+    && document.querySelector('#thanks a').href === 'https://ko-fi.com/mariustarceatu'
+    && document.querySelector('.top-bar a.kofi').href === 'https://ko-fi.com/mariustarceatu'),
+    'after it: the Ko-fi line shown (and Ko-fi in the top bar)');
   {
     const n = await page.evaluate(() => window.__otaTimers);
     const lk = await page.evaluate(async () => (navigator.locks ? (await navigator.locks.query()).held.length : -1));

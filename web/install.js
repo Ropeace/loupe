@@ -356,7 +356,7 @@ async function install() {
     count(`loupe-${kind}-done`, `${kind} done (${modelName(dev.id)})`);
     say('Done: Loupe is installed. The keyboard shows its start screen, then its main screen.', 'ok');
     const back = await up.find((id) => !IS_OTA(id));
-    if (back) { back.link.close(); showDevice(back.id); say('Done: Loupe is installed. Enjoy!', 'ok'); }
+    if (back) { back.link.close(); showDevice(back.id); say('Done: Loupe is installed. Enjoy!', 'ok'); $('thanks').classList.remove('hidden'); }
     if (logT0) logEnd('done');
   } catch (e) {
     sayErr(e);

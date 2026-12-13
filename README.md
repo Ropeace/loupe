@@ -18,6 +18,11 @@ beta) and, under **Version**, the newest development build of `main` for testing
 calibration; for a complete flash backup first, and the command-line way, see
 [docs/HARDWARE.md](docs/HARDWARE.md).
 
+## Support
+
+Loupe is free and stays free. If you enjoy it and feel like it, you can support it on
+**[Ko-fi](https://ko-fi.com/mariustarceatu)**.
+
 ## Try it in the browser
 
 The emulator runs the same C code that will run on the keyboard, compiled to WebAssembly:
