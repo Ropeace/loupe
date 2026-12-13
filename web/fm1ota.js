@@ -150,7 +150,14 @@ class Link {
     }
     return this.q.shift() || null;
   }
-  close() { this.input.onmidimessage = null; }
+  // (Loupe, 13 Dec: the ports closed too. They stayed open, and each wait for the update loader opened every port
+  // again each second; on Windows, an open port whose keyboard restarts into update mode (V016's) froze Chrome)
+  close() {
+    this.input.onmidimessage = null;
+    for (const p of [this.input, this.output]) {
+      try { const r = p.close && p.close(); if (r && r.catch) r.catch(() => {}); } catch (_) { /* (gone already) */ }
+    }
+  }
 }
 
 async function handshake(link, tries = 3) {
@@ -176,7 +183,8 @@ export class Updater {
     this.log = log || (() => {});
     this.resumeWaitMs = opts.resumeWaitMs ?? 120000;
     this.resumeMax = opts.resumeMax ?? 5;
-    this.loaderWaitMs = opts.loaderWaitMs ?? 30000;   // ((2.2) how long the update loader may take to appear)
+    this.loaderWaitMs = opts.loaderWaitMs ?? 60000;   // ((2.2) how long the update loader may take to appear; (Loupe)
+                                                      // 60 s: Windows sets up its USB device the first time)
     this.seen = new Set();                            // ((2.2, #83) the MIDI inputs a wait saw: said when nothing came)
   }
 
@@ -258,7 +266,7 @@ export class Updater {
       throw e;
     }
     step("loader");
-    await sleep(3000);
+    await sleep(5000);                                  // ((Loupe) the restart, and Windows finding the new device)
     const ota = await this.waitFor((id) => id.model === "ota-" + model, this.loaderWaitMs);
     if (!ota) {                                         // ((2.2, #83) what the computer showed meanwhile, for a report)
       const seen = this.seen.size ? ` (MIDI ports seen: ${[...this.seen].join(", ")})` : " (no MIDI ports seen)";
