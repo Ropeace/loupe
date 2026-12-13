@@ -192,6 +192,15 @@ const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
 page.on('dialog', (d) => d.accept());
 await page.addInitScript(fakeKeyboard);
+await page.addInitScript(() => {                 // (13 Dec) the installer's waits never on the page's own timers
+  const st = window.setTimeout;                  // (Chrome holds those back in a hidden tab)
+  window.__otaTimers = 0;
+  window.setTimeout = function (fn, ms, ...a) {
+    if (/fm1ota\.js/.test((new Error().stack || '').split('\n')[2] || '')) window.__otaTimers++;   // (its caller
+                                                 // itself: not the fake keyboard's reply to a message it sent)
+    return st.call(this, fn, ms, ...a);
+  };
+});
 await page.goto(url);
 await page.waitForFunction(() => document.getElementById('build').textContent.length > 0);
 
@@ -245,6 +254,11 @@ try {
     && s.bad === 0 && s.writes === 6 && /verify/.test(s.log) && /reboot/.test(s.log),
     `install from stock V016: checked, written, back as Loupe (${((Date.now() - t0) / 1000).toFixed(1)} s, ${s.status})`);
   check(s.btn === 'Update Loupe' && s.fw === 'Loupe, a development build', 'after it: the keyboard shown as Loupe, Update');
+  {
+    const n = await page.evaluate(() => window.__otaTimers);
+    const lk = await page.evaluate(async () => (navigator.locks ? (await navigator.locks.query()).held.length : -1));
+    check(n === 0 && lk === 0, `the install's waits from a worker, none on the page's own timers (${n}); the Web Lock let go (${lk})`);
+  }
 
   // (13 Dec, Marius's log) V016 on Windows, update mode the same device: the page stops after ~15 s, says to open
   // Chrome again; the new Chrome (a reload, the keyboard in update mode on fresh ports) finishes it

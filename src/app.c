@@ -262,9 +262,16 @@ static void run(const cmd_t *c)
     }
 }
 
+/* (13 Dec) an operation done: the screen drawn again. The keyboard draws it a band at a time, top to bottom, from
+ * the state as each band is drawn; the knob that asked for a change marks the screen, but the change (an engine,
+ * WAVE to EXTERNAL) is made here, later, often while that drawing is half done: the top stayed the old page */
+static volatile uint8_t ops_ran;
+
 void app_audio_block(void)
 {
     uint32_t h = Q_ACQUIRE(q_head), t = q_tail;
+    if (t != h)
+        ops_ran = 1;
     while (t != h) {
         run(&q[t]);
         t = (t + 1u) & (QN - 1u);
@@ -1966,6 +1973,10 @@ void loupe_control(uint32_t now)
 {
     int i;
     APP.now = now;
+    if (ops_ran) {                               /* (what they changed: on the screen, whole) */
+        ops_ran = 0;
+        APP.dirty = 1;
+    }
     if (APP.splash) {
         if (!APP.splash_t0)
             APP.splash_t0 = now | 1u;

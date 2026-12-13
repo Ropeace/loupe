@@ -14,7 +14,31 @@ import { flashSpan } from "./fm1pkg.js";
 const HS_QUERY = [0xF0, 0x00, 0x32, 0x45, 0x00, 0x00, 0x00, 0x40, 0x7F, 0xF7];
 const UPGRADE = [0xF0, 0x22, 0x24, 0x35, 0x7F, 0xF7];
 const MAXDATA = 512;
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// ((Loupe) 13 Dec) the timers from a worker: Chrome holds back a hidden tab's own timers (to once a second, after five
+// minutes once a minute), and the write waits 10 ms before each piece it sends: with the page in another tab the
+// install crawled, or stood. A dedicated worker's timers are not held back. (No Worker, as in Node: the page's own.)
+const timer = (() => {
+  let w = null, n = 0;
+  const due = new Map();
+  try {
+    if (typeof Worker !== "undefined" && typeof Blob !== "undefined") {
+      w = new Worker(URL.createObjectURL(new Blob(["onmessage = (e) => setTimeout(() => postMessage(e.data[0]), e.data[1]);"],
+        { type: "text/javascript" })));
+      w.onmessage = (e) => { const f = due.get(e.data); if (f) { due.delete(e.data); f(); } };
+    }
+  } catch (_) { w = null; }
+  return {
+    set(fn, ms) {
+      if (!w) return setTimeout(fn, ms);
+      const id = ++n;
+      due.set(id, fn);
+      w.postMessage([id, ms]);
+      return id;
+    },
+    clear(id) { if (w) due.delete(id); else clearTimeout(id); },
+  };
+})();
+const sleep = (ms) => new Promise((r) => timer.set(r, ms));
 export const IS_OTA = (id) => /^ota-/i.test(id.model);
 export const OTA_REV = "loupe 13 Dec c";             // ((Loupe) which installer ran: in the log)
 // two models ("ota-" aside) are exactly the same: a package installs only on its own model (the SMK-37 Pro,
@@ -145,8 +169,8 @@ class Link {
   async read(ms) {
     if (!this.q.length) {
       let tm;
-      await Promise.race([new Promise((r) => { this.waiter = r; }), new Promise((r) => { tm = setTimeout(r, ms); })]);
-      clearTimeout(tm);
+      await Promise.race([new Promise((r) => { this.waiter = r; }), new Promise((r) => { tm = timer.set(r, ms); })]);
+      timer.clear(tm);
       this.waiter = null;
     }
     return this.q.shift() || null;

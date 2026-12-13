@@ -62,7 +62,17 @@ $('copy-log').addEventListener('click', async () => {
   }
   setTimeout(() => { $('copy-log').textContent = 'Copy the log'; }, 2000);
 });
-const lock = (on) => {
+let unlock = null, locked = false;               // (13 Dec) a Web Lock held while it talks to the keyboard: Chrome
+const lock = (on) => {                           // doesn't freeze or discard a background tab that holds one
+  if (on && !locked && navigator.locks) {
+    locked = true;
+    navigator.locks.request('loupe-install', () => new Promise((r) => { if (locked) unlock = r; else r(); }))
+      .catch(() => {});
+  }
+  if (!on && locked) {
+    locked = false;
+    if (unlock) { unlock(); unlock = null; }
+  }
   writing = on;
   // (the page's state on <body>: data-busy while it talks to the keyboard, data-runs counts what it finished)
   document.body.dataset.busy = on ? '1' : '';

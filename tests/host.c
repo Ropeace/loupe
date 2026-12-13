@@ -2114,6 +2114,45 @@ int main(int argc, char **argv)
             run_ms(20);
             CHECK(ok && synth_preset(3) == 0, "knob: a preset a whole cycle");
         }
+        {   /* (13 Dec) WAVE to EXTERNAL on the PATCH page: the keyboard draws a band at a time and the engine changes
+             * (from the queue) while that drawing is half done; the screen is drawn again, whole */
+            static uint16_t fb[240 * 240], ref[240 * 240];
+            int b, again, playing = LP.xport != XP_STOPPED;
+            if (playing) {                       /* (stopped: while playing the screen is drawn all the time) */
+                loupe_button(BTN_PLAY, 1); loupe_button(BTN_PLAY, 0);
+                run_ms(20);
+            }
+            synth_set_engine(3, ENG_WAVE);
+            synth_load_preset(3, 0);
+            APP.dirty = 1;
+            run_ms(1100);                        /* (the knob's half turn forgotten, the toasts gone) */
+            for (b = 0; b < 6; b++)
+                loupe_screen_band(fb + b * 40 * 240, b * 40, 40);
+            loupe_screen_dirty();
+            loupe_knob(1, 2);                    /* a whole cycle: WAVETABLE -> EXTERNAL, queued */
+            again = loupe_screen_dirty();        /* the drawing starts: its top half */
+            for (b = 0; b < 3; b++)
+                loupe_screen_band(fb + b * 40 * 240, b * 40, 40);
+            run_ms(3);                           /* the audio side makes the change */
+            for (b = 3; b < 6; b++)
+                loupe_screen_band(fb + b * 40 * 240, b * 40, 40);
+            again = again && loupe_screen_dirty();   /* the next look: drawn again? */
+            if (again)
+                for (b = 0; b < 6; b++)
+                    loupe_screen_band(fb + b * 40 * 240, b * 40, 40);
+            for (b = 0; b < 6; b++)
+                loupe_screen_band(ref + b * 40 * 240, b * 40, 40);
+            CHECK(synth_engine(3) == ENG_EXT && again && !memcmp(fb, ref, sizeof fb),
+                  "PATCH: an engine changed half way through drawing the screen: it is drawn again, whole");
+            CHECK(LP.xport == XP_STOPPED, "(that with the loops stopped)");
+            synth_set_engine(3, ENG_KEYS);
+            synth_load_preset(3, 0);
+            APP.dirty = 1;
+            if (playing) {
+                loupe_button(BTN_PLAY, 1); loupe_button(BTN_PLAY, 0);
+            }
+            run_ms(20);
+        }
         loupe_button(BTN_PATCH, 1); loupe_button(BTN_PATCH, 0);
         loupe_button(BTN_PLAY, 1); loupe_button(BTN_PLAY, 0);
         run_ms(300);
