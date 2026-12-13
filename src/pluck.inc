@@ -295,7 +295,7 @@ static void pluck_render(int p, int32_t *L, int32_t *R)
         d = clamp(P - b, 384, (PL_N - 4) << 8);           /* (the filter's own delay: b/256 of a sample) */
         df = ((d - 26) & 255) + 26;                        /* the fraction, 0.1 .. 1.1 of a sample: an allpass */
         dn = (d - df) >> 8;
-        ac = ((256 - df) << 15) / (256 + df);              /* its coefficient (Q15) */
+        ac = (256 - df) * 32768 / (256 + df);              /* its coefficient (Q15; negative past a sample) */
         rc = RCP[D];
         gl = v->gl;
         gr = v->gr;

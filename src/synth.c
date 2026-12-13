@@ -283,7 +283,7 @@ static const ppage_t *ext_page(int p, int n)
     static const char *const KN[8] = {"KNOB 1 SENDS CC", "KNOB 2 SENDS CC", "KNOB 3 SENDS CC", "KNOB 4 SENDS CC",
                                       "KNOB 5 SENDS CC", "KNOB 6 SENDS CC", "KNOB 7 SENDS CC", "KNOB 8 SENDS CC"};
     static const struct { uint8_t cc; const char *what; } USUAL[] = {
-        {1, " MOD"}, {5, " PORTA"}, {7, " VOLUME"}, {10, " PAN"}, {11, " EXPR"}, {71, " RESONANCE"},
+        {1, " MOD"}, {5, " PORTA"}, {7, " VOLUME"}, {10, " PAN"}, {11, " EXPR"}, {71, " RESO"},
         {72, " RELEASE"}, {73, " ATTACK"}, {74, " CUTOFF"}, {75, " DECAY"}, {91, " REVERB"}, {93, " CHORUS"}};
     ppage_t *g = &pg[p & (NPART - 1)][n & 1];
     int k, u;
@@ -650,10 +650,13 @@ void synth_press(int p, int v)
 
 void synth_init(void)
 {
-    static const uint8_t def_eng[NPART] = {ENG_DRUMS, ENG_DRUMS, ENG_VA, ENG_KEYS, ENG_VA, ENG_VA, ENG_VA, ENG_VA};
-    static const uint8_t def_pre[NPART] = {KIT_BASIC, KIT_PERC, VP_FAT_BASS, 0 /* TINE EP */, VP_SOFT_PAD, VP_SAW_LEAD,
-                                           VP_PLUCK, VP_STRINGS};
-    static const uint8_t def_send[NPART][2] = {{0, 0}, {12, 0}, {0, 0}, {28, 0}, {40, 0}, {24, 30}, {20, 36}, {36, 0}};
+    /* (13 Dec) a track an engine to start with: the kits, the VA's bass, the DX7's piano, the string machine's pad,
+     * the wavetable's lead, the plucked engine's guitar, the organ (was: VA on five) */
+    static const uint8_t def_eng[NPART] = {ENG_DRUMS, ENG_DRUMS, ENG_VA, ENG_KEYS, ENG_STRINGS, ENG_WAVE, ENG_PLUCK,
+                                           ENG_ORGAN};
+    static const uint8_t def_pre[NPART] = {KIT_BASIC, KIT_PERC, VP_FAT_BASS, 0 /* TINE EP */, 0 /* SOLINA */,
+                                           2 /* SYNC LEAD */, 2 /* ELECTRIC */, 0 /* JAZZ */};
+    static const uint8_t def_send[NPART][2] = {{0, 0}, {12, 0}, {0, 0}, {28, 0}, {36, 0}, {24, 30}, {18, 24}, {20, 0}};
     static const uint8_t def_fx[FXG_COUNT] = {64, 72, 7, 45, 0, 100, 0, 0, 56, 0, 40, 64, 0};   /* 2.2 s, a little dark,
                                      * 1/8D, 35 %; the sidechain: the kick, ~150 ms; a chorus at ~1 Hz, half deep */
     int p;

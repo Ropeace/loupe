@@ -209,6 +209,20 @@ static int peak_of(const int16_t *w, long from, long to)
 }
 static int peak_in(long from, long to) { return peak_of(wav, from, to); }
 
+/* the power-up line-up before 13 Dec (VA on tracks 5-8: SOFT PAD, SAW LEAD, PLUCK, STRINGS), which most tests below
+ * were written for */
+static void run_ms(int ms);
+static void old_lineup(void)
+{
+    static const int old[4] = {8, 5, 12, 10};
+    int t;
+    for (t = 4; t < 8; t++) {
+        synth_set_engine(t, ENG_VA);
+        synth_load_preset(t, old[t - 4]);
+    }
+    run_ms(50);
+}
+
 static void tap_key(int idx, int vel, int hold_ms)
 {
     loupe_key(idx, vel, 1);
@@ -1013,6 +1027,29 @@ int main(int argc, char **argv)
     shot("01_idle");
     CHECK(APP.oct[2] == -1 && APP.oct[3] == 0 && APP.oct[5] == 0,
           "power-up: the BASS track's keys an octave down (its bass sound), the others where they were");
+    {   /* (13 Dec) the line-up at power-up: a track an engine. The tests below were written for the one before
+         * (VA on tracks 5-8): they get it back here */
+        static const int eng[8] = {ENG_DRUMS, ENG_DRUMS, ENG_VA, ENG_KEYS, ENG_STRINGS, ENG_WAVE, ENG_PLUCK, ENG_ORGAN};
+        static const int old[4] = {0};
+        int t, ok = 1, sounds = 1;
+        for (t = 0; t < 8; t++)
+            ok &= synth_engine(t) == eng[t];
+        for (t = 4; t < 8; t++) {                /* each one sounds */
+            long w0 = wav_frames;
+            synth_note(t, 60, 100, 1);
+            run_ms(150);
+            synth_note(t, 60, 0, 0);
+            sounds &= peak_in(w0, wav_frames) > 500;
+            run_ms(1500);
+        }
+        CHECK(ok && sounds && !strcmp(synth_preset_name(ENG_STRINGS, synth_preset(4)), "SOLINA")
+              && !strcmp(synth_preset_name(ENG_WAVE, synth_preset(5)), "SYNC LEAD")
+              && !strcmp(synth_preset_name(ENG_PLUCK, synth_preset(6)), "ELECTRIC")
+              && !strcmp(synth_preset_name(ENG_ORGAN, synth_preset(7)), "JAZZ"),
+              "power-up: kits, VA bass, DX7 piano, SOLINA, SYNC LEAD, ELECTRIC guitar, JAZZ organ; each sounds");
+        (void)old;
+        old_lineup();
+    }
 
     /* 1. record a one-bar drum loop from stop: count-in, kicks on 1 and 3, snares on 2 and 4 */
     loupe_pad(0, 100, 1);                        /* track 1 already selected: its pad records */
@@ -2514,7 +2551,7 @@ int main(int argc, char **argv)
             loupe_button(BTN_PARA, 1); loupe_button(BTN_PARA, 0);
             loupe_button(BTN_PARA, 1); loupe_button(BTN_PARA, 0);
             CHECK(APP.sound_page == 0 && !strcmp(synth_page(7, 0)->p[0].label, "23")
-                  && !strcmp(synth_page(7, 0)->p[0].name, "CC 23") && !strcmp(synth_page(7, 0)->p[1].name, "CC 71 RESONANCE"),
+                  && !strcmp(synth_page(7, 0)->p[0].name, "CC 23") && !strcmp(synth_page(7, 0)->p[1].name, "CC 71 RESO"),
                   "External: the CC page shows it (and the usual meaning where there is one)");
             m0 = mo_n;
             loupe_encoder(0, 5);
@@ -3416,6 +3453,7 @@ int main(int argc, char **argv)
         /* the device settings come back at power-up */
         loupe_init();
         run_ms(50);
+        old_lineup();
         CHECK(APP.theme == 3, "power-up: the theme from the settings");
         {   /* SHIFT + knob 1: the master volume, any page, kept by the keyboard; SHIFT + knob 2: the track's volume */
             int m0 = synth_fx(FXG_MASTER), v0, pg = APP.page;
@@ -3455,6 +3493,7 @@ int main(int argc, char **argv)
             loupe_init();
             run_ms(50);
             CHECK(synth_fx(FXG_MASTER) == m0, "power-up: the master volume from the settings");
+            old_lineup();
             APP.page = (uint8_t)pg;
         }
         shot("47_powerup_theme");

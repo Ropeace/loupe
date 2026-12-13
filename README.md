@@ -213,7 +213,9 @@ TINE EP, SUITCASE, WURLY, SOFT EP, DX BALLAD, STAGE EP, BELL EP, FM CLAV, VIBES,
   their bite dies); attack, decay and release scale the operator envelopes; detune spreads the carriers
 - the tremolo moves between the two sides, as a suitcase piano's; the chorus is stereo
 - the mod wheel brings in more tremolo, pressure adds brightness; 8 voices a track
-- track 4 (KEYS) starts on TINE EP; PATCH, then knob 2 picks the engine for any track
+- at power-up a track an engine: 1 DRUMS and 2 PERC the kits, 3 BASS the VA's FAT BASS, 4 KEYS the DX7's TINE EP,
+  5 PAD the string machine's SOLINA, 6 LEAD the wavetable's SYNC LEAD, 7 the plucked ELECTRIC guitar, 8 the organ's
+  JAZZ (13 Dec); PATCH, then knob 2 picks the engine for any track
 
 ## Organ
 

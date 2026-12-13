@@ -869,6 +869,8 @@ static int sound_pictures(int t, int n)
     return 0;
 }
 
+static void ext_sound_page(int t, int n);
+
 static void sound_page(void)
 {
     int t = APP.sel, n = APP.page == PG_SOUND ? APP.sound_page : 0, np = synth_npages(t), i;
@@ -876,6 +878,10 @@ static void sound_page(void)
     cell_t c[8];
     char title[24], right[16], num[4], nl[16], nr[16];
     const pdesc_t *big;
+    if (synth_engine(t) == ENG_EXT) {
+        ext_sound_page(t, n);
+        return;
+    }
     for (i = 0; i < 8; i++) {
         const pdesc_t *d = &pg->p[i];
         c[i].label = d->label;
@@ -1013,6 +1019,68 @@ static void gl_switch(int y, int v, int on)
     gfx_text_r(194, y + GL_MID - 8, &FONT_S, v ? "ON" : "OFF", on ? C_ACC : C_INK);
     gfx_round(200, y + GL_MID - 8, 32, 16, 8, v ? (on ? C_ACC_DIM : RGB(74, 74, 80)) : C_LANE);
     gfx_disc(v ? 224 : 208, y + GL_MID, 6, v ? GL_LIT(on) : RGB(90, 90, 96));
+}
+
+/* the External engine's two SOUND pages (13 Dec), in the GLOBE page's style, a row a knob: CC, each knob's CC
+ * number, its usual meaning and the value it sends; CC NUMBERS, the number each knob sends */
+static void ext_meaning(const pdesc_t *d, char *out)   /* ("CC 74 CUTOFF": "CUTOFF"; none: "") */
+{
+    const char *s = d->name;
+    int sp = 0;
+    out[0] = 0;
+    while (*s && sp < 2)
+        sp += *s++ == ' ';
+    scat(out, s);
+}
+
+static void gl_slider(int y, int frac, int centred, int on, int dim);
+
+static void ext_sound_page(int t, int n)
+{
+    const ppage_t *cc = synth_page(t, 0);
+    int k = APP.last_knob & 7, i, y, x;
+    char title[24], b[20], m[16];
+    gl_y0 = 23;
+    gl_rh = 27;
+    gl_n = 8;
+    title[0] = 0;
+    fmt_int(b, t + 1);
+    scat(title, b);
+    scat(title, " ");
+    scat(title, TRACK_NAME[t]);
+    scat(title, " - CH ");
+    fmt_int(b, synth_preset(t) + 1);
+    scat(title, b);
+    header_bar(title, n ? "CC NUMBERS 2/2" : "CC 1/2");
+    for (i = 0; i < 8; i++) {
+        int on = i == k, v;
+        ext_meaning(&cc->p[i], m);
+        if (!n) {                                /* CC 74  CUTOFF  ====-----  64 */
+            b[0] = 0;
+            scat(b, "CC ");
+            scat(b, cc->p[i].label);
+            y = gl_row(i, i, b, on);
+            x = 30 + gfx_text_w(&FONT_S, b) + 6;
+            if (m[0])
+                gfx_text(x, y + GL_MID - 8, &FONT_S, m, on ? C_SOFT : C_MUTED);
+            v = synth_param(t, i);
+            gl_slider(y, v * 256 / 127, 0, on, 0);
+            fmt_int(b, v);
+            gl_tab(232, y + GL_MID - 8, &FONT_S, b, on ? C_ACC : C_INK);
+        } else {                                 /* KNOB 1 SENDS     CUTOFF  CC 74 */
+            b[0] = 0;
+            scat(b, "KNOB ");
+            fmt_int(b + 5, i + 1);
+            scat(b, " SENDS");
+            y = gl_row(i, i, b, on);
+            b[0] = 0;
+            scat(b, "CC ");
+            scat(b, cc->p[i].label);
+            x = gl_tab(232, y + GL_MID - 8, &FONT_S, b, on ? C_ACC : C_INK);
+            if (m[0])
+                gfx_text_r(x - 8, y + GL_MID - 8, &FONT_S, m, on ? C_SOFT : C_MUTED);
+        }
+    }
 }
 
 static void global_page(void)
@@ -1228,20 +1296,24 @@ static void patch_page(void)
     scat(title, " ");
     scat(title, TRACK_NAME[t]);
     scat(title, " - PATCH");
-    if (e == ENG_EXT) {
-        cell_t c[8];
-        for (i = 0; i < 8; i++) {
-            c[i].label = 0;
-            c[i].value[0] = 0;
-            c[i].frac = -1;
-        }
-        c[0].label = "CH";
-        fmt_int(c[0].value, synth_preset(t) + 1);
-        c[0].frac = synth_preset(t) * 256 / 15;
-        c[1].label = "ENG";
-        scat(c[1].value, synth_engine_name(e));
-        knob_page(title, synth_engine_name(e), c, APP.last_knob == 1 ? "ENGINE: MIDI OUT ONLY" : "MIDI CHANNEL",
-                  APP.last_knob == 1 ? "EXTERNAL" : synth_preset_name(e, synth_preset(t)), -1, "< PREV", "NEXT >", 0, 0);
+    if (e == ENG_EXT) {                          /* (13 Dec) in the GLOBE page's style: the channel, the engine */
+        static const char *const what[4] = {"THIS TRACK PLAYS ANOTHER INSTRUMENT", "OVER MIDI: ITS NOTES, THE WHEELS,",
+                                            "THE FADER (CC 7) AND THE KNOBS AS", "CCs (THE SOUND PAGE SETS WHICH)"};
+        int k = APP.last_knob == 1, y, ch = synth_preset(t);
+        gl_y0 = 25;
+        gl_rh = 34;
+        gl_n = 3;
+        header_bar(title, "EXTERNAL");
+        y = gl_row(0, 0, "MIDI CHANNEL", !k);
+        fmt_int(num, ch + 1);
+        gl_slider(y, ch * 256 / 15, 0, !k, 0);
+        gl_tab(232, y + GL_MID - 8, &FONT_S, num, !k ? C_ACC : C_INK);
+        y = gl_row(1, 1, "ENGINE", k);
+        gfx_text_r(232, y + GL_MID - 8, &FONT_S, "EXTERNAL", k ? C_ACC : C_INK);
+        for (i = 0; i < 4; i++)
+            gfx_text(16, 104 + i * 18, &FONT_S, what[i], C_MUTED);
+        gfx_fill(0, FOOT_Y, SCR_W, SCR_H - FOOT_Y, C_FOOT);
+        gfx_text(6, FOOT_Y + 2, &FONT_S, "K1 CHANNEL  K2 ENGINE", C_MUTED);
         return;
     }
     header_bar(title, e == ENG_KEYS ? "DX7" : synth_engine_name(e));
