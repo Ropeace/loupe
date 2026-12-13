@@ -10,11 +10,17 @@
 # and next to each package its app area for jl-uboot-tool (-app-area.bin) and the app's symbols (-symbols.txt).
 #
 #   ./build.sh [--release X.Y]
+# On a version tag in CI (vX.Y, vX.Y-beta), with no arguments: a release build of that tag (./build.sh --release X.Y-beta):
+# packages named loupe-smk37-<model>-X.Y-beta.fwsc, identity <model>_8XY, "X.Y BETA" on the start screen.
 #
 # Needs (provided by the fm1-build workflow): JIELI_TOOLCHAIN, AC79_SDK, Python 3. The browser emulator has its own
 # build (tools/build_web.sh) and the host tests theirs (tools/test.sh).
 set -euo pipefail
 cd "$(dirname "$0")"
+if [ "$#" -eq 0 ] && [ "${GITHUB_REF_TYPE:-}" = tag ]; then
+    set -- --release "${GITHUB_REF_NAME#v}"
+    echo "release build: $*"
+fi
 mkdir -p build
 rm -f build/loupe-*
 for model in elite pro mke; do

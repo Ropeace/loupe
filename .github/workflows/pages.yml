@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # The site (the browser emulator, the Library, Screen and Install pages): tested, built and published to GitHub Pages
-# once the firmware build of a push to main has passed, with that build's packages for the Install page.
+# once the firmware build of a push to main, or of a version tag, has passed. The Install page gets two sets of packages:
+# the newest release (GitHub Releases, pre-releases included) in firmware/, and the newest build of main in
+# firmware/dev/ (with no release yet, main's build alone, in firmware/).
 # By hand (Actions tab > emulator > Run workflow): main's newest passed firmware build.
 # One-time setup: repository Settings > Pages > Build and deployment > Source: GitHub Actions.
 name: emulator
@@ -9,7 +11,7 @@ on:
   workflow_run:
     workflows: [build]
     types: [completed]
-    branches: [main]
+    branches: [main, 'v[0-9]*']     # (a tag's build: its head_branch is the tag)
   workflow_dispatch:
 
 permissions:
@@ -31,10 +33,10 @@ jobs:
         id: run
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN: ${{ github.event.workflow_run.id }}
-          SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN: ${{ github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.id || '' }}
+          SHA: ${{ github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_sha || '' }}
         run: |
-          if [ -z "$RUN" ]; then
+          if [ -z "$RUN" ]; then             # by hand, or a tag's build: the site and dev packages are main's newest
             read -r RUN SHA < <(gh run list -R "$GITHUB_REPOSITORY" -w build -b main -e push -s success -L 1 \
               --json databaseId,headSha -q '.[0] | "\(.databaseId) \(.headSha)"')
           fi
@@ -57,9 +59,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh run download "${{ steps.run.outputs.run }}" -R "$GITHUB_REPOSITORY" -n packages -D "$RUNNER_TEMP/packages"
-          node tools/site_packages.mjs "$RUNNER_TEMP/packages" build/web "${{ steps.run.outputs.sha }}" \
-            "$(git show -s --format=%cI HEAD)"
-          ls -l build/web/firmware
+          read -r TAG WHEN < <(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" \
+            -q '[.[] | select(.draft | not)][0] | "\(.tag_name // "") \(.published_at // "")"')
+          if [ -n "$TAG" ]; then
+            gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p 'loupe-smk37-*.fwsc' -D "$RUNNER_TEMP/release"
+            REL=$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" -q .sha)
+            node tools/site_packages.mjs "$RUNNER_TEMP/release" build/web "$REL" "$WHEN" --tag "$TAG"
+            node tools/site_packages.mjs "$RUNNER_TEMP/packages" build/web "${{ steps.run.outputs.sha }}" \
+              "$(git show -s --format=%cI HEAD)" --dir dev
+          else
+            node tools/site_packages.mjs "$RUNNER_TEMP/packages" build/web "${{ steps.run.outputs.sha }}" \
+              "$(git show -s --format=%cI HEAD)"
+          fi
+          ls -lR build/web/firmware
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa   # v3.0.1
         with:
           path: build/web

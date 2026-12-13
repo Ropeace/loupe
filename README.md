@@ -3,9 +3,9 @@
 An 8-track MIDI looper firmware for the M-VAVE SMK-37 Elite (and Pro): play loops on the keys and pads,
 quantize only the tracks you choose, and build a full jam with built-in drums, synths and keys.
 
-**Status: development builds.** Loupe runs on the SMK-37 Elite and in the browser emulator; the SMK-37 Pro and
-MKE-P37 packages are built but not tried on a keyboard yet. Builds named `loupe-pipeline-test-*` (before December
-2026) only checked the toolchain: never install those.
+**Status: open beta (0.9 beta, [Releases](https://github.com/marius-tarceatu/loupe/releases)).** Loupe runs on the
+SMK-37 Elite and in the browser emulator; the SMK-37 Pro and MKE-P37 packages are built but not tried on a keyboard
+yet. Builds named `loupe-pipeline-test-*` (before December 2026) only checked the toolchain: never install those.
 
 ## Install
 
@@ -13,8 +13,9 @@ MKE-P37 packages are built but not tried on a keyboard yet. Builds named `loupe-
 cable): **Connect**, then **Install Loupe**. It takes about two minutes and works from M-VAVE's firmware V016 (an
 older one: update it with M-VAVE's own updater first), from Loupe (an update keeps your songs and settings) or from
 another firmware that keeps the update path (Skiff, Felucca). The same page puts M-VAVE's firmware back: pick
-M-VAVE's unmodified V016 file (save your songs with the Library first). The page always has the newest build of
-`main`. It never writes the keyboard's calibration; for a complete flash backup first, and the command-line way, see
+M-VAVE's unmodified V016 file (save your songs with the Library first). The page has the newest release (now 0.9
+beta) and, under **Version**, the newest development build of `main` for testing. It never writes the keyboard's
+calibration; for a complete flash backup first, and the command-line way, see
 [docs/HARDWARE.md](docs/HARDWARE.md).
 
 ## Try it in the browser
@@ -42,7 +43,7 @@ The emulator runs the same C code that will run on the keyboard, compiled to Web
 `./build.sh` builds a package for each SMK-37 model (`build/loupe-smk37-elite.fwsc`, `-pro`, `-mke`) on Skiff's
 board layer (`firmware/skiff/`, see its UPSTREAM.md): the screen, keys, pads, knobs, faders, wheels, sound, USB MIDI
 and USB audio, MIDI OUT on the TRS jack, sessions on the flash, and the update path the installers use. Each build
-on GitHub attaches them under **Artifacts**; the Install page (above) carries main's newest. The careful way, with a
+on GitHub attaches them under **Artifacts**; the Install page (above) carries the newest release and main's newest. The careful way, with a
 flash backup first: **[docs/HARDWARE.md](docs/HARDWARE.md)** (the backup, the install, the first tests, the way
 back).
 
@@ -321,6 +322,9 @@ SWEEP PAD, VOX, SYNC LEAD, FM KEYS, PWM STRINGS, DIGI BELL, WAVE BASS, ORGAN WAV
 - Emulator: `./tools/build_web.sh` (clang with the wasm32 target and wasm-ld), then serve `build/web/`
 - Firmware: GitHub Actions builds every push with the community [fm1-build](https://github.com/zvenson/fm1-build)
   workflow (JieLi's Linux toolchain and AC79 SDK); packages appear under each run's **Artifacts**
+- A release: push a tag `vX.Y` or `vX.Y-beta` (one digit each). Its build is `./build.sh --release X.Y-beta`
+  (packages `loupe-smk37-<model>-X.Y-beta.fwsc`, identity `<model>_8XY`, "X.Y BETA" on the start screen), the
+  workflow makes the GitHub release, and the site's Install page then offers it first
 
 ## Credits
 

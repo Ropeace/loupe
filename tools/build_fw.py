@@ -390,7 +390,7 @@ def mmio_check():
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", choices=sorted(MODELS), default=os.environ.get("MODEL", "elite"))
-    ap.add_argument("--release", metavar="X.Y", help="release build: identity <model>_8XY, version vX.Y")
+    ap.add_argument("--release", metavar="X.Y", help="release build: identity <model>_8XY, \"X.Y\" (\"X.Y BETA\" for X.Y-beta) on the start screen")
     ap.add_argument("--diag", action="store_true",
                     help="the diagnostic build: the screen on first, each start-up step shown (LOUPE_DIAG)")
     ap.add_argument("--sdk", type=Path, help="JieLi AC79 SDK checkout (default: $AC79_SDK)")
@@ -405,7 +405,7 @@ def main():
         m = re.fullmatch(r"(\d)\.(\d)(?:\.\d){0,2}(-[A-Za-z0-9]+)?", a.release)
         if not m:
             raise SystemExit(f"--release {a.release}: use X.Y, X.Y.Z or X.Y-suffix, one digit each")
-        product, version, stem = f"{model}_8{m[1]}{m[2]}", "V" + a.release.upper(), f"{stem}-{a.release}"
+        product, version, stem = f"{model}_8{m[1]}{m[2]}", a.release.upper().replace("-", " "), f"{stem}-{a.release}"
     if len(product) > 20:
         raise SystemExit(f"{product}: longer than the package identity's 20 characters")
     defs = ["-DBOARD_SMK37=1", f'-DSMK_MODEL="{model}"', *(["-DLOUPE_DIAG=1"] if a.diag else [])]

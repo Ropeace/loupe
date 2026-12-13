@@ -60,14 +60,48 @@ check(man.version === 'DEV' && man.packages.length === 3 && man.packages[0].prod
   && !existsSync(join(site, 'firmware/loupe-smk37-elite-diag.fwsc')),
   'site_packages: three packages, their identities, sizes and digests, the licences (not the diagnostic build)');
 
+// (13 Dec) a release's site: its packages (named X.Y-beta, identity _809) in firmware/, main's build in firmware/dev/
+const rdl = join(tmp, 'release'), site2 = join(tmp, 'site2');
+mkdirSync(rdl, { recursive: true });
+const REL = {
+  elite: fakePackage('SMK-37 Elite_809', 0x3000, 13),
+  pro: fakePackage('SMK-37 Pro_809', 0x3000, 15),
+  mke: fakePackage('MKE-P37_809', 0x3000, 17),
+};
+for (const k of Object.keys(REL)) writeFileSync(join(rdl, `loupe-smk37-${k}-0.9-beta.fwsc`), REL[k]);
+writeFileSync(join(rdl, 'SHA256SUMS'), '');
+execFileSync('node', [join(ROOT, 'tools/site_packages.mjs'), rdl, site2, '9876543210fedcba', '2026-12-13T12:00:00Z',
+  '--tag', 'v0.9-beta'], { stdio: 'inherit' });
+execFileSync('node', [join(ROOT, 'tools/site_packages.mjs'), dl, site2, 'abcdef0123456789', '2026-12-14T09:00:00Z',
+  '--dir', 'dev'], { stdio: 'inherit' });
+{
+  const r = JSON.parse(readFileSync(join(site2, 'firmware/packages.json'), 'utf8'));
+  const d = JSON.parse(readFileSync(join(site2, 'firmware/dev/packages.json'), 'utf8'));
+  check(r.version === '0.9 beta' && r.tag === 'v0.9-beta' && r.packages[0].file === 'loupe-smk37-elite-0.9-beta.fwsc'
+    && r.packages.every((p) => /_809$/.test(p.product)) && existsSync(join(site2, 'firmware/loupe-smk37-mke-0.9-beta.fwsc'))
+    && d.version === 'DEV' && !d.tag && d.packages[0].file === 'loupe-smk37-elite.fwsc'
+    && existsSync(join(site2, 'firmware/dev/loupe-smk37-elite.fwsc')),
+    `site_packages: a release (${r.version}, ${r.tag}) in firmware/, the development build in firmware/dev/`);
+  const bad = join(tmp, 'bad');
+  mkdirSync(bad);
+  writeFileSync(join(bad, 'loupe-smk37-elite-0.9-beta.fwsc'), PKG.elite);   // a development build named as the release
+  writeFileSync(join(bad, 'loupe-smk37-pro-0.9-beta.fwsc'), REL.pro);
+  writeFileSync(join(bad, 'loupe-smk37-mke-0.9-beta.fwsc'), REL.mke);
+  let refused = '';
+  try { execFileSync('node', [join(ROOT, 'tools/site_packages.mjs'), bad, join(tmp, 'site3'), 'x'], { stdio: 'pipe' }); }
+  catch (e) { refused = String(e.stderr); }
+  check(/identity SMK-37 Elite_800, not _809/.test(refused), 'site_packages: a package whose identity is not its name\'s release, refused');
+}
+
 const STOCK = process.env.LOUPE_STOCK || '/root/src/smk37_open/sdk/firmware/SMK37-Elite-V16.fwsc';
 const stockImage = existsSync(STOCK) ? Array.from(logicalImage(new Uint8Array(readFileSync(STOCK)))) : null;
 
 // the site: web/ as it is, firmware/ from site_packages.mjs
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
+let siteDir = site;                                // (the release's site: site2)
 const server = createServer((req, res) => {
   const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^\/+/, '');
-  const file = path.startsWith('firmware/') ? join(site, path) : join(ROOT, 'web', path || 'install.html');
+  const file = path.startsWith('firmware/') ? join(siteDir, path) : join(ROOT, 'web', path || 'install.html');
   if (path.includes('..') || !existsSync(file)) { res.writeHead(404); res.end(); return; }
   res.writeHead(200, { 'content-type': TYPES[extname(file)] || 'application/octet-stream' });
   res.end(readFileSync(file));
@@ -371,6 +405,41 @@ try {
     await page.waitForFunction(() => document.getElementById('build').textContent.length > 0);
     const again = await page.evaluate(() => document.getElementById('log').textContent);
     check(!/didn't finish/.test(again), 'and only once');
+  }
+  {   // (13 Dec) a site with a release: the release by default, the development build to choose, the choice kept
+    siteDir = site2;
+    await page.evaluate(() => localStorage.removeItem('loupe-install-channel'));
+    await page.reload();
+    await page.waitForFunction(() => document.getElementById('build').textContent.length > 0);
+    const v = await page.evaluate(() => {
+      const sel = document.getElementById('channel'), b = document.getElementById('build');
+      return { shown: !document.getElementById('channel-row').classList.contains('hidden'), value: sel.value,
+        opts: [...sel.options].map((o) => o.textContent), build: b.textContent,
+        link: (b.querySelector('a') || {}).href || '', src: document.getElementById('src-commit').textContent,
+        tags: document.querySelectorAll('#models .tag').length };
+    });
+    check(v.shown && v.value === 'release' && /^Loupe 0\.9 beta \(the release\)$/.test(v.opts[0])
+      && /^Development build, .*2026 \(newer, for testing\)$/.test(v.opts[1]) && /^released /.test(v.build)
+      && /releases\/tag\/v0\.9-beta$/.test(v.link) && /9876543/.test(v.src) && v.tags === 3,
+      `release site: the release chosen, the development build offered (${v.opts.join(' | ')}; ${v.build})`);
+    await plug({ identity: 'SMK-37 Elite_016', name: 'SMK-37 Elite', expect: Array.from(logicalImage(REL.elite)),
+      ...LOUPE, loader: 'ota-SMK-37 Elite_809', back: 'SMK-37 Elite_809' });
+    s = await run('#connect');
+    check(s.pkg === 'loupe-smk37-elite-0.9-beta.fwsc' && s.can, `release site: the Elite's release package (${s.pkg})`);
+    s = await run('#install');
+    check(/^Done: Loupe is installed/.test(s.status) && s.identity === 'SMK-37 Elite_809' && s.bad === 0
+      && s.fw === 'Loupe 0.9' && s.btn === 'Update Loupe' && /packages 0\.9 beta 9876543/.test(s.log),
+      `release site: the release installed from V016 (${s.status}; ${s.fw})`);
+    await page.evaluate(() => { const e = document.getElementById('channel'); e.value = 'dev';
+      e.dispatchEvent(new Event('change')); });
+    s = await state();
+    check(s.pkg === 'loupe-smk37-elite.fwsc' && /^commit abcdef0/.test(await text('#build'))
+      && /abcdef0/.test(await text('#src-commit')), `release site: the development build chosen (${s.pkg})`);
+    await page.reload();
+    await page.waitForFunction(() => document.getElementById('build').textContent.length > 0);
+    check(await page.$eval('#channel', (e) => e.value) === 'dev', 'release site: the choice kept for the next visit');
+    await page.evaluate(() => localStorage.removeItem('loupe-install-channel'));
+    siteDir = site;
   }
   check(errors.length === 0, 'no page errors' + (errors.length ? ': ' + errors.join('; ') : ''));
 } catch (e) {

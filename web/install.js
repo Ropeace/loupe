@@ -3,12 +3,16 @@
 // The Install page: Loupe onto an SMK-37 (or an update of it, or M-VAVE's V016 back) from the browser, over Web MIDI.
 // The update protocol is Skiff's (fm1ota.js, fm1pkg.js: the keyboard asks for the package piece by piece, the page
 // answers; the keyboard's own update loader writes it, never the calibration). The packages come with the site
-// (firmware/packages.json, written by the pages workflow from the newest firmware build of main).
+// (firmware/packages.json and firmware/dev/packages.json, written by the pages workflow: see below).
 import { Updater, IS_OTA, OTA_REV, sameModel, packageFor, needsStockUpdate, stockRefusal } from './fm1ota.js';
 import { productOf, logicalImage, validateStockPackage, sha256hex } from './fm1pkg.js';
 
 const $ = (id) => document.getElementById(id);
 let manifest = null, entries = [], midi = null, writing = false, stock = null;
+// the sets of packages (13 Dec): the newest release in firmware/ and main's newest build in firmware/dev/ (pages.yml);
+// with no release yet, main's build alone in firmware/. The choice is kept for the next visit.
+let channels = [], shown;
+const CHANNELKEY = 'loupe-install-channel';
 const images = new Map();
 
 function say(msg, kind) {
@@ -81,6 +85,7 @@ const lock = (on) => {                           // doesn't freeze or discard a 
   $('install').disabled = on || !$('install').dataset.ready;
   $('stock-go').disabled = on || !stock;
   $('stock-file').disabled = on;
+  $('channel').disabled = on;
 };
 window.addEventListener('beforeunload', (e) => {
   if (writing) { e.preventDefault(); e.returnValue = 'Writing: do not close the page.'; }
@@ -100,27 +105,45 @@ function running(id) {
 const modelName = (id) => id.model.replace(/^ota-/i, '');
 
 // ------------------------------------------------------------- the packages ---
+async function getJSON(url) {
+  const r = await fetch(url, { cache: 'no-store' });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+const dayOf = (m) => m.date ? new Date(m.date).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+const nameOf = (m) => m.version === 'DEV' ? 'Development build' : `Loupe ${m.version}`;
+
 async function loadManifest() {
+  let main, dev = null;
   try {
-    const r = await fetch('firmware/packages.json', { cache: 'no-store' });
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    manifest = await r.json();
+    main = await getJSON('firmware/packages.json');
   } catch (e) {
     $('build').textContent = "Loupe's packages aren't on this site yet.";
     return;
   }
-  entries = manifest.packages.map((p) => ({ ...p, pkg: 'firmware/' + p.file }));
-  const when = manifest.date ? new Date(manifest.date).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-  $('build').textContent = (manifest.version === 'DEV' ? 'Development build' : `Loupe ${manifest.version}`)
-    + (when ? `, ${when}` : '') + (manifest.commit ? ` (${manifest.commit.slice(0, 7)})` : '');
-  if (manifest.commit) {
-    const a = document.createElement('a');
-    a.href = `https://github.com/marius-tarceatu/loupe/tree/${manifest.commit}`;
-    a.textContent = manifest.commit.slice(0, 7);
-    a.target = '_blank';
-    a.rel = 'noopener';
-    $('src-commit').append(' (this build: ', a, ')');
+  try { if (main.version !== 'DEV') dev = await getJSON('firmware/dev/packages.json'); } catch (e) { /* none */ }
+  channels = [{ key: main.version === 'DEV' ? 'dev' : 'release', manifest: main, base: 'firmware/' }];
+  if (dev) channels.push({ key: 'dev', manifest: dev, base: 'firmware/dev/' });
+  const sel = $('channel');
+  if (channels.length > 1) {
+    for (const c of channels) {
+      const o = document.createElement('option');
+      o.value = c.key;
+      o.textContent = c.key === 'dev' ? `Development build, ${dayOf(c.manifest)} (newer, for testing)`
+        : `${nameOf(c.manifest)} (the release)`;
+      sel.append(o);
+    }
+    let want = 'release';
+    try { want = localStorage.getItem(CHANNELKEY) || want; } catch (e) { /* storage off */ }
+    sel.value = channels.some((c) => c.key === want) ? want : channels[0].key;
+    sel.addEventListener('change', () => {
+      try { localStorage.setItem(CHANNELKEY, sel.value); } catch (e) { /* storage off */ }
+      use(sel.value);
+      if (shown !== undefined) showDevice(shown);
+    });
+    $('channel-row').classList.remove('hidden');
   }
+  use(channels.length > 1 ? sel.value : channels[0].key);
   for (const p of entries) {
     const t = document.createElement('span');
     t.className = 'tag' + (p.tested ? ' on' : '');
@@ -130,8 +153,36 @@ async function loadManifest() {
   }
 }
 
+// one set of packages: the page's entries, and what it says about them
+function use(key) {
+  const c = channels.find((x) => x.key === key) || channels[0];
+  manifest = c.manifest;
+  entries = manifest.packages.map((p) => ({ ...p, pkg: c.base + p.file }));
+  const when = dayOf(manifest);
+  const c7 = manifest.commit ? manifest.commit.slice(0, 7) : '';
+  $('build').textContent = channels.length > 1 ? (manifest.tag ? `released ${when}` : `commit ${c7}`)
+    : nameOf(manifest) + (when ? `, ${when}` : '') + (c7 ? ` (${c7})` : '');
+  if (manifest.tag) {
+    const n = document.createElement('a');
+    n.href = `https://github.com/marius-tarceatu/loupe/releases/tag/${manifest.tag}`;
+    n.textContent = "what's in it";
+    n.target = '_blank';
+    n.rel = 'noopener';
+    $('build').append(' · ', n);
+  }
+  $('src-commit').replaceChildren();
+  if (manifest.commit) {
+    const a = document.createElement('a');
+    a.href = `https://github.com/marius-tarceatu/loupe/tree/${manifest.commit}`;
+    a.textContent = manifest.commit.slice(0, 7);
+    a.target = '_blank';
+    a.rel = 'noopener';
+    $('src-commit').append(' (this build: ', a, ')');
+  }
+}
+
 async function imageFor(entry) {
-  if (images.has(entry.product)) return images.get(entry.product);
+  if (images.has(entry.pkg)) return images.get(entry.pkg);
   const r = await fetch(entry.pkg, { cache: 'no-store' });
   if (!r.ok) throw Object.assign(new Error(`${entry.pkg}: HTTP ${r.status}`), { code: 'loadfail' });
   const pkg = new Uint8Array(await r.arrayBuffer());
@@ -139,7 +190,7 @@ async function imageFor(entry) {
       || productOf(pkg) !== entry.product)
     throw Object.assign(new Error(entry.product), { code: 'badpkg' });
   const image = logicalImage(pkg);
-  images.set(entry.product, image);
+  images.set(entry.pkg, image);
   return image;
 }
 
@@ -227,6 +278,7 @@ async function connect() {
 }
 
 function showDevice(id) {
+  shown = id;
   const btn = $('install');
   delete btn.dataset.ready;
   btn.disabled = true;
@@ -282,7 +334,7 @@ async function install() {
   $('bar').value = 0;
   try {
     const up = new Updater(m, log);
-    logStart(`install (${OTA_REV}; packages ${manifest && manifest.commit ? manifest.commit.slice(0, 7) : '?'})`);
+    logStart(`install (${OTA_REV}; packages ${manifest ? `${manifest.version} ${(manifest.commit || '?').slice(0, 7)}` : '?'})`);
     if (m.addEventListener) m.addEventListener('statechange', portLog);
     const dev = await up.find();
     if (!dev) { say(MSG.notfound, 'err'); return; }
