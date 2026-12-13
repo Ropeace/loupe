@@ -332,3 +332,11 @@ layer, update loader and browser installer code Loupe builds on. Font: Barlow Co
 GPL-3.0-only. See [LICENSE](LICENSE). Third-party parts keep their own licenses (`third_party/*`). The firmware
 packages also carry three JieLi AC79 SDK files (uboot.boot, cfg_tool.bin, eq_cfg_hw.bin), under the Apache License 2.0
 ([LICENSES/Apache-2.0.txt](LICENSES/Apache-2.0.txt)), which the Install page ships beside them.
+
+### The name
+
+Loupe is made by Marius Tarceatu. The name "Loupe" and its logo (the loop sign in the name) are his and are not
+part of the license: GPL-3.0 lets anyone change and share this code, but a changed version must not be called Loupe
+or look like an official Loupe release. Give it a name of its own, and keep the credit "Loupe by Marius Tarceatu"
+with the other copyright notices, as the license asks. These are additional terms under section 7 of GPL-3.0
+(7(b): author attributions kept; 7(e): no rights to the name or logo).
