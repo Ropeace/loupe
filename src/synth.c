@@ -145,8 +145,14 @@ static const uint16_t VEL_L2[128] = {
 };
 static int32_t vel_gain(int vel, int amt)        /* Q15 (32768: as loud as 127) */
 {
-    uint32_t x = (uint32_t)VEL_L2[lp_clamp(vel, 0, 127)] * (uint32_t)lp_clamp(amt, 0, 127) / 127u;
-    return (int32_t)exp2_neg(x << 4);
+    /* 2^-x as fx.inc's exp2_neg, its own copy: notes start inside the render (its code in RAM), the reverb's gains
+     * outside it (in flash), and the build keeps a function to one side */
+    uint32_t x = ((uint32_t)VEL_L2[lp_clamp(vel, 0, 127)] * (uint32_t)lp_clamp(amt, 0, 127) / 127u) << 4;
+    uint32_t i = x >> 16, u = 32768u - ((x & 0xFFFFu) >> 1), p = 2579u;
+    p = ((p * u) >> 15) + 7409u;
+    p = ((p * u) >> 15) + 22780u;
+    p = ((p * u) >> 15) + 32768u;
+    return i < 15u ? (int32_t)(p >> (i + 1u)) : 0;
 }
 
 #include "va.inc"
