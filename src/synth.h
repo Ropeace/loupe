@@ -197,7 +197,9 @@ enum { FX_REV = 32, FX_DLY = 33,                      /* the sends' ids (a drum 
        FX_LCUT, FX_HCUT,                              /* a low cut (0 off) and a high cut (127 off) */
        FX_DRV, FX_CMP,                                /* saturation, a one-knob compressor (0 off) */
        FX_LAST = FX_CMP,
-       FX_MOD = 44 };                                 /* the send into the chorus / flanger (modfx.inc) */
+       FX_MOD = 44,                                   /* the send into the chorus / flanger (modfx.inc) */
+       FX_VEL = 45 };                                 /* (17 Dec) how much the track follows velocity: 127 as played,
+                                                       * 0 every note at 100 (set, not recorded) */
 enum { FXG_SIZE, FXG_TONE, FXG_TIME, FXG_FDBK, FXG_COMP, FXG_MASTER, FXG_BYPASS,
        FXG_SCSRC,                                     /* the sidechain's source: 0 the kick (a kit's first sound), */
                                                       /* 1..8 a track (any of its notes) */

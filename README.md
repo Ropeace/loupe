@@ -104,7 +104,11 @@ and arpeggiator set up for it, and nothing recorded, so every part is yours to p
 - **FX pages** (FX; FX again or the arrows for the next page, FX after the last closes them):
   - TRACK: the selected track's reverb, delay and **chorus / flanger** sends, its **pan**, its sidechain **duck**, its
     **drive** and its **compressor** (recorded like its knobs; a drum kit's delay send is its KIT page's DLY, and each
-    drum sound has its own REV on its SOUND page)
+    drum sound has its own REV on its SOUND page), and knob 8, its **velocity** (17 Dec): 100 % plays as played, less
+    brings the notes toward 100, FIX plays them all at 100 (say for the drums, and a lead at 100 %). It acts on what
+    the track plays, live and from its loops, so it can change after recording; set, not recorded; kept with the
+    song; on an External track it is the velocity sent. (GLOBE's KEYS / PADS VELOCITY is the touch of the keyboard
+    itself, for every track)
   - EQ: the selected track's low cut (off, 20 Hz to ~900 Hz), low shelf (150 Hz), mid bell and its frequency (150 Hz
     to 8 kHz), high shelf (5 kHz), all +-12 dB, and high cut (~500 Hz to 15 kHz, or off)
   - SHARED: reverb size (0.5 to 9 s) and tone, delay time in note values (1/32 to 1/2, dotted and triplet; it follows

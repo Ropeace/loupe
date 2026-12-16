@@ -176,6 +176,8 @@ static void run(const cmd_t *c)
         }
         if (synth_engine(t) == ENG_EXT && c->b >= 8 && c->b < 16)
             break;                           /* an External knob's CC number: set, not recorded */
+        if (c->b == FX_VEL)
+            break;                           /* (17 Dec) the track's velocity: set, not recorded */
         looper_param(t, c->b, synth_param(t, c->b), old);
         break;
     }
@@ -504,7 +506,7 @@ void param_text(int p, int id, int v, char *out)
 const fxknob_t FX_PAGES[FX_NPAGES][8] = {
     {{"RVB", "REVERB SEND", 1, FX_REV}, {"DLY", "DELAY SEND", 1, FX_DLY}, {"MOD", "CHORUS / FLANGER SEND", 1, FX_MOD},
      {"PAN", "PAN", 1, FX_PAN}, {"DUCK", "SIDECHAIN DUCK", 1, FX_DUCK}, {"DRV", "DRIVE", 1, FX_DRV},
-     {"CMP", "COMPRESSOR", 1, FX_CMP}, {0, 0, 0, 0}},
+     {"CMP", "COMPRESSOR", 1, FX_CMP}, {"VEL", "VELOCITY", 1, FX_VEL}},
     {{"LCUT", "LOW CUT", 1, FX_LCUT}, {"LOW", "LOW SHELF 150 HZ", 1, FX_LOW}, {"MID", "MID", 1, FX_MID},
      {"FREQ", "MID FREQUENCY", 1, FX_FREQ}, {"HIGH", "HIGH SHELF 5 KHZ", 1, FX_HIGH}, {"HCUT", "HIGH CUT", 1, FX_HCUT},
      {0, 0, 0, 0}, {0, 0, 0, 0}},
@@ -544,6 +546,13 @@ void fx_text(int k, int v, char *out, int big)
     out[0] = 0;
     if ((k == -4 || k == -11 || k == -12) && v == 0) {   /* the duck, the drive, the comp: OFF, or how much */
         scopy(out, "OFF", 16);
+    } else if (k == -1 - (FX_VEL - FX_REV)) {   /* (17 Dec) the track's velocity: how much, or all at 100 */
+        if (!v) {
+            scopy(out, big ? "ALL AT 100" : "FIX", 16);
+        } else {
+            fmt_int(out, (v * 100 + 63) / 127);
+            cat(out, "%", 16);
+        }
     } else if (k == -5 || k == -6 || k == -8) {  /* a shelf, the bell: +-12 dB */
         int d10 = (v - 64) * 120 / 63;
         char n[8];
@@ -1915,7 +1924,7 @@ static void knob_turn(int k, int delta, int pick)
         if (!d->label)
             break;
         if (d->track) {
-            if (synth_engine(t) == ENG_EXT) {
+            if (synth_engine(t) == ENG_EXT && d->id != FX_VEL) {   /* (its velocity goes out with its notes) */
                 toast("EXTERNAL: ITS SOUND IS ELSEWHERE");
                 break;
             }

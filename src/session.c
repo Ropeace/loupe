@@ -217,7 +217,7 @@ int session_save(int slot)
             w_u8(1);
             w_u8(synth_param(i, FX_DUCK));       /* (10 Dec: the sidechain's duck; before: 0, none) */
             w_u8(synth_param(i, FX_MOD));        /* (10 Dec: the chorus / flanger send; before: 0) */
-            w_u8(0);
+            w_u8(synth_param(i, FX_VEL) + 1);    /* (17 Dec: 1 + the track's velocity; before: 0, all of it) */
         }
         if (mix)                                 /* (v4, v5: the track's own effects, FX_LOW .. FX_CMP) */
             for (k = FX_LOW; k <= FX_LAST; k++)
@@ -376,6 +376,7 @@ static int parse(int slot, int apply)
             synth_set_param(i, FX_PAN, tx[12] ? tx[11] : 64);
             synth_set_param(i, FX_DUCK, tx[13]);
             synth_set_param(i, FX_MOD, tx[14]);
+            synth_set_param(i, FX_VEL, tx[15] ? tx[15] - 1 : 127);
             for (k = 0; k < 8; k++)
                 synth_set_param(i, FX_LOW + k, ins[k]);
             arp_stop(i);

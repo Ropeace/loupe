@@ -69,6 +69,7 @@ typedef struct {
     uint8_t msend;               /* FX_MOD: its send into the chorus / flanger (10 Dec) */
     uint8_t ins[8];              /* FX_LOW .. FX_CMP: its own effects (trackfx.inc) */
     uint8_t ins_on;              /* any of them away from neutral */
+    uint8_t vamt;                /* FX_VEL: how much it follows velocity, 127 all .. 0 every note at 100 (17 Dec) */
     int32_t glast;               /* its gain into the mix at the last block's end (each block ramps from it) */
     uint8_t qeng;                /* the engine the quiet count is for */
     uint16_t quiet;              /* blocks in a row with no voice and an all-zero output (PART_REST: asleep) */
@@ -422,6 +423,8 @@ int synth_param(int p, int id)
         return part[p].duck;
     if (id == FX_MOD)
         return part[p].msend;
+    if (id == FX_VEL)
+        return part[p].vamt;
     if (id >= FX_LOW && id <= FX_LAST)
         return part[p].ins[id - FX_LOW];
     if (id >= SP_SLOT0)
@@ -581,6 +584,7 @@ void synth_copy(int s, int d)
     part[d].pan = part[s].pan;
     part[d].duck = part[s].duck;
     part[d].msend = part[s].msend;
+    part[d].vamt = part[s].vamt;
     lp_memcpy(part[d].ins, part[s].ins, sizeof part[d].ins);
     part[d].ins_on = part[s].ins_on;
     part[d].level = part[s].level;
@@ -602,6 +606,10 @@ void synth_set_param(int p, int id, int v)
     }
     if (id == FX_MOD) {
         part[p].msend = (uint8_t)lp_clamp(v, 0, 127);
+        return;
+    }
+    if (id == FX_VEL) {
+        part[p].vamt = (uint8_t)lp_clamp(v, 0, 127);
         return;
     }
     if (id >= FX_LOW && id <= FX_LAST) {
@@ -700,6 +708,7 @@ void synth_init(void)
         part[p].send[0] = def_send[p][0];
         part[p].send[1] = def_send[p][1];
         part[p].pan = 64;
+        part[p].vamt = 127;
         lp_memcpy(part[p].ins, TF_NEUTRAL, sizeof part[p].ins);
     }
     lp_memcpy(fxg, def_fx, sizeof fxg);
@@ -710,6 +719,8 @@ void synth_init(void)
 /* -------------------------------------------------------------- the API --- */
 void synth_note(int p, int note, int vel, int on)
 {
+    if (on && vel > 0 && part[p].vamt < 127)         /* (17 Dec) the track's velocity: toward 100 as far as it says */
+        vel = lp_clamp(100 + (vel - 100) * part[p].vamt / 127, 1, 127);
     if (on && vel > 0 && (fxg[FXG_SCSRC] ? fxg[FXG_SCSRC] == p + 1
                           : part[p].eng == ENG_DRUMS && ((note - 36) % NSLOT + NSLOT) % NSLOT == 0 && !synth_kit_hand(p)))
         sc_trig = 1;                                 /* the sidechain: its source played (the kick: a kit's first sound) */

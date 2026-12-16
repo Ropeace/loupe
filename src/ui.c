@@ -1482,7 +1482,7 @@ static void fx_page(void)
         c[i].frac = -1;
         if (!d->label)
             continue;
-        if (d->track && ext) {
+        if (d->track && ext && d->id != FX_VEL) {
             scat(c[i].value, "-");
             continue;
         }
@@ -1514,7 +1514,7 @@ static void fx_page(void)
             scat(lbl, ": ");
             scat(lbl, TRACK_NAME[t]);
         }
-        if (d->track && ext)
+        if (d->track && ext && d->id != FX_VEL)
             scat(big, "EXTERNAL");
         else
             fx_text(d->track ? -1 - (d->id - FX_REV) : d->id, fx_knob_value(t, d), big, 1);

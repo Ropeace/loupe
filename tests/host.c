@@ -6155,6 +6155,64 @@ int main(int argc, char **argv)
         synth_load_preset(t, p0);
         fx_dry(0);
     }
+    {   /* (17 Dec) the track's own velocity: FX, TRACK page, knob 8 (127 as played .. 0 every note at 100); set, not
+         * recorded; saved with the song; an External track's notes go out with it */
+        int t = 5, e0 = synth_engine(t), p0 = synth_preset(t), k, s0 = APP.sel, lanes;
+        double r[2];
+        static const int vel[2] = {30, 127};
+        if (LP.xport != XP_STOPPED)
+            btn(BTN_PLAY);
+        synth_set_engine(t, ENG_VA);
+        synth_load_preset(t, 0);
+        APP.sel = (uint8_t)t;
+        APP.page = PG_FX;
+        APP.fx_page = 0;
+        CHECK(synth_param(t, FX_VEL) == 127, "track velocity: 100 % to start with");
+        lanes = looper_auto_lanes(&LP.t[t]);
+        turn(7, -127, 1);                        /* knob 8 down: all at 100 */
+        run_ms(30);
+        CHECK(synth_param(t, FX_VEL) == 0 && looper_auto_lanes(&LP.t[t]) == lanes, "track velocity: knob 8 to FIX, not recorded");
+        APP.last_knob = 7;
+        APP.dirty = 1;
+        run_ms(20);
+        shot("82_fx_track_velocity");
+        fx_dry(1);
+        for (k = 0; k < 2; k++) {
+            long a;
+            synth_note(t, 48, vel[k], 1);
+            a = wav_frames;
+            run_ms(300);
+            r[k] = rms_in(a, wav_frames, 0) + 1e-9;
+            synth_note(t, 48, 0, 0);
+            run_ms(1200);
+            synth_all_off(t);
+            run_ms(100);
+        }
+        CHECK(fabs(20 * log10(r[1] / r[0])) < 0.5, "track velocity at FIX: a soft note as loud as a hard one");
+        synth_set_engine(t, ENG_EXT);            /* External: its notes go out at 100 */
+        synth_load_preset(t, 6);
+        k = mo_n;
+        loupe_key(12, 30, 1);
+        run_ms(20);
+        loupe_key(12, 30, 0);
+        run_ms(20);
+        k = mo_find(k, 0x96, -1);
+        CHECK(k >= 0 && k + 2 < mo_n && mo_log[k + 2] == 100, "track velocity at FIX: an External track sends 100");
+        turn(7, 1, 3);                           /* knob 8 turns on an External track too */
+        CHECK(synth_param(t, FX_VEL) == 3, "track velocity: knob 8 works on an External track");
+        synth_set_engine(t, ENG_VA);
+        synth_load_preset(t, 0);
+        synth_set_param(t, FX_VEL, 40);
+        CHECK(session_save(5), "track velocity: saved");
+        synth_set_param(t, FX_VEL, 127);
+        CHECK(session_load(5) && synth_param(t, FX_VEL) == 40, "track velocity: the song file keeps it");
+        synth_set_param(t, FX_VEL, 127);
+        synth_set_engine(t, e0);
+        synth_load_preset(t, p0);
+        fx_dry(0);
+        APP.sel = (uint8_t)s0;
+        APP.page = PG_MAIN;
+    }
     printf("\n%s: %d failure(s), %.1f s of audio\n", fails ? "FAILED" : "PASSED", fails, (double)wav_frames / LP_SR);
     return fails ? 1 : 0;
 }
