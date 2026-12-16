@@ -1001,6 +1001,44 @@ static int shaker_groove(void)    /* the shaker alone: 16ths at 100 BPM, forward
     return 0;
 }
 
+/* the presets side by side (16 Dec): each of an engine's presets plays the same notes dry (no sends), one file a preset,
+   build/presets/<engine>_<nn>.wav, to measure how they differ (tools: build/host --presets <engine number>):
+   C4 held 1.6 s, C2 and C6 held 0.9 s, a C major 7 chord held 1.4 s, each with a second to ring out */
+static int preset_lab(int eng)
+{
+    static const int8_t CH[4] = {60, 64, 67, 71};
+    char path[96];
+    int pr, k;
+    if (system("mkdir -p build/presets") != 0)
+        return 2;
+    loupe_init();
+    run_ms(50);
+    for (pr = 0; pr < synth_npresets(eng); pr++) {
+        synth_set_engine(4, eng);
+        synth_load_preset(4, pr);
+        synth_set_param(4, FX_REV, 0);
+        synth_set_param(4, FX_DLY, 0);
+        synth_set_param(4, FX_MOD, 0);
+        run_ms(300);
+        wav_frames = 0;
+        synth_note(4, 60, 100, 1); run_ms(1600); synth_note(4, 60, 0, 0); run_ms(1000);
+        synth_note(4, 36, 100, 1); run_ms(900); synth_note(4, 36, 0, 0); run_ms(1000);
+        synth_note(4, 84, 100, 1); run_ms(900); synth_note(4, 84, 0, 0); run_ms(1000);
+        for (k = 0; k < 4; k++)
+            synth_note(4, CH[k], 96, 1);
+        run_ms(1400);
+        for (k = 0; k < 4; k++)
+            synth_note(4, CH[k], 0, 0);
+        run_ms(1000);
+        snprintf(path, sizeof path, "build/presets/%s_%02d.wav", synth_engine_name(eng), pr);
+        write_wav(path);
+        printf("%s %s\n", path, synth_preset_name(eng, pr));
+        synth_set_engine(4, ENG_VA);
+        run_ms(300);
+    }
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     int i;
@@ -1021,6 +1059,8 @@ int main(int argc, char **argv)
         return perc_groove();
     if (argc > 2 && !strcmp(argv[1], "--demo"))
         return engine_demo(atoi(argv[2]));
+    if (argc > 2 && !strcmp(argv[1], "--presets"))
+        return preset_lab(atoi(argv[2]));
     if (system("mkdir -p build/shots") != 0)
         return 2;
     loupe_init();
@@ -5386,8 +5426,11 @@ int main(int argc, char **argv)
         CHECK(wv_rms > keys_rms * 0.6 && wv_rms < keys_rms * 1.8, "wavetable: about the keys' level");
         {   /* INIT on BASIC, dry: A4 at 440; position 0 (a sine) against 127 (a 12 % pulse): the slope's share */
             double hz, br[2];
-            int k;
-            synth_load_preset(P, synth_npresets(ENG_WAVE) - 1);
+            int k, init = 0;
+            for (k = 0; k < synth_npresets(ENG_WAVE); k++)   /* (by its name: presets were added after it, 16 Dec) */
+                if (!strcmp(synth_preset_name(ENG_WAVE, k), "INIT"))
+                    init = k;
+            synth_load_preset(P, init);
             for (k = 0; k < 2; k++) {
                 double d = 0, e = 0;
                 synth_set_param(P, WT_POS, k ? 127 : 0);

@@ -225,8 +225,8 @@ TINE EP, SUITCASE, WURLY, SOFT EP, DX BALLAD, STAGE EP, BELL EP, FM CLAV, VIBES,
 
 ## Organ
 
-A tonewheel organ's sound, Loupe's own code, with 9 presets: JAZZ, GOSPEL, ROCK, FULL, BALLAD, SOUL, CHURCH, FLUTE,
-BRIGHT. PATCH, then knob 2: the engine after the DX7 keys.
+A tonewheel organ's sound, Loupe's own code, with 11 presets: JAZZ, GOSPEL, ROCK, FULL, BALLAD, SOUL, CHURCH,
+FLUTE, BRIGHT, PERCUSSIVE, COMBO. PATCH, then knob 2: the engine after the DX7 keys.
 
 | Page | Knobs |
 | --- | --- |
@@ -242,8 +242,8 @@ BRIGHT. PATCH, then knob 2: the engine after the DX7 keys.
 
 Struck bars, tines and bells, Loupe's own code: each note is a few modes (decaying sines at the instrument's ratios
 to the note: a marimba's 1 : 4 : 10, a free bar's 1 : 2.76 : 5.40 : 8.93, a bell's hum, prime, tierce and nominal),
-struck together. 10 presets: MARIMBA, VIBES, XYLOPHONE, GLOCK, KALIMBA, STEEL PAN, BELLS, CELESTA, SOFT MARIMBA,
-MUSIC BOX.
+struck together. 14 presets: MARIMBA, VIBES, XYLOPHONE, GLOCK, KALIMBA, STEEL PAN, BELLS, CELESTA, SOFT MARIMBA,
+MUSIC BOX, GAMELAN, MOTOR VIBES, LOG DRUM, CRYSTAL.
 
 | Page | Knobs |
 | --- | --- |
@@ -259,8 +259,9 @@ MUSIC BOX.
 ## Plucked strings
 
 Loupe's own code on the Karplus-Strong idea: a delay line as long as the note's period, fed back through a gentle
-low-pass, rings as a string does when a burst of noise is put in it. 16 presets: NYLON GUITAR, STEEL GUITAR, ELECTRIC,
-CRUNCH, FINGER BASS, PICK BASS, HARP, KOTO, SITAR, BANJO, HARPSICHORD, PIZZICATO, MUTED, DISTORTION, LEAD, METAL.
+low-pass, rings as a string does when a burst of noise is put in it. 20 presets: NYLON GUITAR, STEEL GUITAR, ELECTRIC,
+CRUNCH, FINGER BASS, PICK BASS, HARP, KOTO, SITAR, BANJO, HARPSICHORD, PIZZICATO, MUTED, DISTORTION, LEAD, METAL,
+12-STRING, JAZZ GUITAR, DULCIMER, UKULELE.
 
 | Page | Knobs |
 | --- | --- |
@@ -280,8 +281,8 @@ CRUNCH, FINGER BASS, PICK BASS, HARP, KOTO, SITAR, BANJO, HARPSICHORD, PIZZICATO
 
 The 1970s string ensemble's sound, Loupe's own code: three sawtooths a note (16', 8', 4'), a low-pass, each note's
 swell and fade, then the ensemble that made those machines (three delays swept by a slow and a fast wave a third of a
-turn apart, into the two sides) and a phaser. 8 presets: SOLINA, ENSEMBLE, OXYGENE, VIOLINS, CELLOS, SLOW STRINGS,
-80S POP, DARK PAD.
+turn apart, into the two sides) and a phaser. 11 presets: SOLINA, ENSEMBLE, OXYGENE, VIOLINS, CELLOS, SLOW STRINGS,
+80S POP, DARK PAD, DRIFT, OCTAVES, VIBRATO.
 
 | Page | Knobs |
 | --- | --- |
@@ -294,8 +295,9 @@ turn apart, into the two sides) and a phaser. 8 presets: SOLINA, ENSEMBLE, OXYGE
 ## Wavetable
 
 A wavetable synth, Loupe's own code and waves (made by `tools/gen_waves.py`): 8 banks of 8 single-cycle waves (BASIC,
-PULSE, SYNC, FM, VOCAL, RESO, ORGAN, DIGITAL), a second oscillator, a sub, a low-pass and one envelope. 10 presets:
-SWEEP PAD, VOX, SYNC LEAD, FM KEYS, PWM STRINGS, DIGI BELL, WAVE BASS, ORGAN WAVE, GROWL, INIT.
+PULSE, SYNC, FM, VOCAL, RESO, ORGAN, DIGITAL), a second oscillator, a sub, a low-pass and one envelope. 15 presets:
+SWEEP PAD, VOX, SYNC LEAD, FM KEYS, PWM STRINGS, DIGI BELL, WAVE BASS, ORGAN WAVE, GROWL, INIT, CHOIR, RESO PLUCK,
+DIGI HARP, SUB BASS, PULSE BASS.
 
 | Page | Knobs |
 | --- | --- |
