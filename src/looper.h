@@ -93,9 +93,23 @@ typedef struct {
     int32_t at;
 } tscene_t;
 
+/* (17 Dec) the song: scenes in order, each for a number of bars, played through by themselves while it is on. A
+ * step's scene LP_SONG_NONE ends the song there; at its end it starts again from the top, or stops */
+#define LP_SONG_STEPS 16
+#define LP_SONG_NONE 8
+typedef struct {
+    uint8_t on;                  /* it plays the scenes */
+    uint8_t end_stop;            /* at its end: 0 again from the top, 1 the loops stop */
+    int8_t step;                 /* the step playing (-1: none yet; while playing, the first starts at next_at) */
+    uint8_t sc[LP_SONG_STEPS];   /* each step's scene, 0..7 (LP_SONG_NONE: the song ends before it) */
+    uint8_t bars[LP_SONG_STEPS]; /* and its bars, 1..64 */
+    int32_t next_at;             /* the tick the next step starts */
+} lsong_t;
+
 typedef struct {
     track_lp_t t[LP_NTRK];
     tscene_t sc[LP_NTRK];
+    lsong_t song;
     uint8_t scene;               /* the scene last launched (the song's) */
     uint8_t scene_prev;          /* the one before it (where clearing the song's scene goes back to) */
     int8_t scene_next;           /* launched, starting at scene_at (-1 none) */
@@ -176,6 +190,10 @@ void looper_scene_copy(int s, int tracks);      /* these tracks' loops (bits) ke
 void looper_scene_cancel(void);                 /* the changes waiting: none */
 void looper_track_scene(int trk, int s);
 void looper_scene_clear(int s);                /* (the song's scene: then back to the one before, at once) */
+int looper_song_len(void);                      /* (17 Dec) the song's steps (to the first LP_SONG_NONE) */
+void looper_song_on(int on);                    /* on: from its first step (at once when stopped, else at the next
+                                                 * bar); off: what it had waiting dropped */
+void looper_song_set(int step, int scene, int bars);   /* (a step written: heard from when it comes next) */
 uint32_t looper_tick_inc(void);                 /* ticks a block, Q16 (the tempo, led or followed) */
 
 /* queries (any context) */

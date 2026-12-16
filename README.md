@@ -76,6 +76,12 @@ Like Ableton's: each track has a loop for each of 8 scenes (a verse, a chorus, a
   when it is on another one
 - a track's loops in all its scenes share its 1024 events; a track's undo history ends where it changes scene; the
   song saves every scene (format 3: older firmware won't load such a song)
+- **the song** (17 Dec; **SHIFT + PAD BANK**, again to leave): up to 16 steps, each a scene for a number of bars,
+  played through by themselves. On its page the scene pads write the steps in turn (the step after the cursor, the
+  same bars as the step before); knob 1 the step, 2 its scene (or END: the song ends there), 3 its bars (1-64), 4 on /
+  off, 5 what comes at the end (AGAIN from step 1, or STOP). On, PLAY starts it at step 1; turned on while playing,
+  step 1 comes at the next bar. A scene pad of your own turns it off. The song file keeps it (older firmware won't
+  load a song with one)
 
 ## Song setups
 

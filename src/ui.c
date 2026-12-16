@@ -1628,6 +1628,57 @@ static void setups_rows(void)
     gfx_text_r(232, FOOT_Y + 2, &FONT_S, np > 1 ? "< > MORE" : "KNOB 1: ACTION", C_SOFT);
 }
 
+/* (17 Dec) the SONG page (SHIFT + PAD BANK): the steps, each a scene for a number of bars, eight rows around the step
+ * in hand; the step playing marked. Knob 1 the step, 2 its scene, 3 its bars, 4 on / off, 5 the end */
+static void song_page(void)
+{
+    const lsong_t *sg = &LP.song;
+    int n = looper_song_len(), cur = APP.song_cur % LP_SONG_STEPS, top = cur - 3, r, k = APP.last_knob & 7;
+    char b[32], m[8];
+    if (top > LP_SONG_STEPS - 8)
+        top = LP_SONG_STEPS - 8;
+    if (top < 0)
+        top = 0;
+    b[0] = 0;
+    if (sg->on && sg->step >= 0 && LP.xport == XP_PLAYING) {
+        scat(b, "STEP ");
+        fmt_int(m, sg->step + 1);
+        scat(b, m);
+        scat(b, "/");
+        fmt_int(m, n);
+        scat(b, m);
+    } else {
+        scat(b, sg->on ? "ON" : "OFF");
+        scat(b, sg->end_stop ? "  THEN STOP" : "  THEN AGAIN");
+    }
+    header_bar("SONG", b);
+    for (r = 0; r < 8; r++) {
+        int st = top + r, y = ROW_Y0 + r * ROW_H, in = st < n, playing = sg->on && sg->step == st && LP.xport == XP_PLAYING;
+        if (st == cur)
+            gfx_round(2, y, SCR_W - 4, ROW_H - 2, 4, C_SEL);
+        fmt_int(m, st + 1);
+        gfx_text(10, y + 3, &FONT_M, m, playing ? C_ACC : in ? C_INK : C_DIM);
+        if (sg->sc[st] >= LP_SONG_NONE) {
+            gfx_text(44, y + 3, &FONT_M, st == n ? "END" : "-", st == cur && k == 1 ? C_ACC : C_DIM);
+            continue;
+        }
+        b[0] = 0;
+        scat(b, "SCENE ");
+        fmt_int(m, sg->sc[st] + 1);
+        scat(b, m);
+        gfx_text(44, y + 3, &FONT_M, b, !in ? C_DIM : st == cur && k == 1 ? C_ACC : C_INK);
+        fmt_int(b, sg->bars[st]);
+        scat(b, sg->bars[st] == 1 ? " BAR" : " BARS");
+        gfx_text_r(232, y + 5, &FONT_S, b, !in ? C_DIM : st == cur && k == 2 ? C_ACC : C_SOFT);
+        if (playing)
+            gfx_fill(2, y + 2, 3, ROW_H - 6, C_ACC);
+    }
+    gfx_fill(0, FOOT_Y, SCR_W, SCR_H - FOOT_Y, C_FOOT);
+    gfx_fill(0, FOOT_Y, SCR_W, 1, C_LINE);
+    gfx_text(8, FOOT_Y + 2, &FONT_S, "SCENE PADS WRITE STEPS", C_SOFT);
+    gfx_text_r(232, FOOT_Y + 2, &FONT_S, "KNOB 4: ON/OFF", C_SOFT);
+}
+
 /* (17 Dec) the sessions page's LAST JAM: the jam kept by itself when the loops stopped; pad 1 brings it back */
 static void last_jam_rows(void)
 {
@@ -2651,6 +2702,7 @@ void ui_draw(void)
     case PG_SOUND: sound_page(); break;
     case PG_LOOP: loop_page(); break;
     case PG_GLOBAL: if (APP.gpage) global_page2(); else global_page(); break;
+    case PG_SONG: song_page(); break;
     case PG_PATCH: patch_page(); break;
     case PG_SAVEAS: saveas_page(); break;
     case PG_FX: fx_page(); break;

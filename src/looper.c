@@ -31,6 +31,9 @@ static uint8_t clk_start;              /* master: Start and the clock at tick 0 
 static void scene_changes(int32_t g0, int32_t g1, int32_t *from);
 static void switch_now(int i);
 static void clip_switch(int i, int s, int32_t anchor, int32_t at);
+static void song_start(void);
+static void song_schedule(void);
+static void song_tick(int32_t g1);
 
 /* the undo history: hist[0 .. hn) can be undone (the newest last), hist[hn .. hn + hr) redone */
 static struct { uint8_t trk, pass; } hist[LP_UNDO_STEPS];
@@ -754,18 +757,27 @@ void looper_init(void)
     LP.close_q = CQ_BAR;
     LP.countin = 1;
     LP.stop_at = (int32_t)0x80000000;
+    for (i = 0; i < LP_SONG_STEPS; i++) {        /* (17 Dec) the song: no steps, 4 bars each to start with */
+        LP.song.sc[i] = LP_SONG_NONE;
+        LP.song.bars[i] = 4;
+    }
+    LP.song.step = -1;
     looper_set_tempo(1200);
 }
 
 static void start_transport(int countin)
 {
-    int i;
+    int i, song = LP.song.on && looper_song_len();
+    if (song)                                    /* (17 Dec) the song from its first step: its scene at once */
+        song_start();
     clk_start = !countin && LP.clock_src == CLK_INT;   /* with a count-in, Start goes out as it reaches tick 0 */
     LP.gtick = countin ? -LP_BAR : 0;
     LP.gfrac = 0;
     LP.xport = countin ? XP_COUNTIN : XP_PLAYING;
     LP.last_beat = floordiv(LP.gtick, LP_BEAT) - 1;
     LP.stop_at = (int32_t)0x80000000;
+    if (song)
+        song_schedule();                         /* its second step's scene (or its end) waiting */
     for (i = 0; i < LP_NTRK; i++) {
         track_lp_t *t = &LP.t[i];
         t->anchor = 0;
@@ -819,6 +831,7 @@ void looper_stop(int at_bar_end)
     LP.xport = XP_STOPPED;
     LP.gtick = 0;
     LP.stop_at = (int32_t)0x80000000;
+    LP.song.step = -1;
     for (i = 0; i < LP_NTRK; i++)                    /* scene changes still waiting: made (play starts there) */
         if (LP.sc[i].next >= 0)
             clip_switch(i, LP.sc[i].next, 0, 0);
@@ -1326,6 +1339,7 @@ void looper_block(void)
         return;
     }
     scene_changes(g0, g1, from);
+    song_tick(g1);                               /* (17 Dec) the song: the step that just began waits for the next */
     for (i = 0; i < LP_NTRK; i++) {
         track_lp_t *t = &LP.t[i];
         switch (t->state) {
@@ -1665,6 +1679,101 @@ void looper_scene_copy(int s, int tracks)
 {
     if (s >= 0 && s < LP_SCENES)
         scene_copy(s, tracks);
+}
+
+/* (17 Dec) the song. scene_at: every track to its clip in scene s at the tick at (as looper_scene does at the phrase
+ * end); the song's scene number moves there too, even where no clip differs */
+static void scene_at(int s, int32_t at)
+{
+    int i;
+    for (i = 0; i < LP_NTRK; i++) {
+        tscene_t *sc = &LP.sc[i];
+        if (sc->cur == s) {
+            sc->next = -1;
+            continue;
+        }
+        sc->next = (int8_t)s;
+        sc->at = at;
+        sc->align = 0;
+    }
+    LP.scene_next = (int8_t)s;
+    LP.scene_at = at;
+}
+
+int looper_song_len(void)
+{
+    int n = 0;
+    while (n < LP_SONG_STEPS && LP.song.sc[n] < LP_SONG_NONE)
+        n++;
+    return n;
+}
+
+/* the step after the one playing, waiting at next_at: its scene (the song's end: its first, or the stop) */
+static void song_schedule(void)
+{
+    lsong_t *sg = &LP.song;
+    int n = looper_song_len(), nx = sg->step + 1;
+    if (nx >= n) {
+        if (sg->end_stop) {
+            LP.stop_at = sg->next_at;
+            return;
+        }
+        nx = 0;
+    }
+    scene_at(sg->sc[nx], sg->next_at);
+}
+
+/* a block: the next step starts at its tick */
+static void song_tick(int32_t g1)
+{
+    lsong_t *sg = &LP.song;
+    int n = looper_song_len(), nx;
+    if (!sg->on || !n || LP.xport != XP_PLAYING || g1 < sg->next_at)
+        return;
+    nx = sg->step + 1;
+    if (nx >= n)
+        nx = 0;                                  /* (end_stop: the transport stopped there already) */
+    sg->step = (int8_t)nx;
+    sg->next_at += sg->bars[nx] * LP_BAR;
+    song_schedule();
+}
+
+/* the song from its first step: at once when stopped (play starts it there), else at the next bar */
+static void song_start(void)
+{
+    lsong_t *sg = &LP.song;
+    if (!sg->on || !looper_song_len())
+        return;
+    if (LP.xport == XP_STOPPED) {
+        looper_scene(sg->sc[0], 0);
+        sg->step = 0;
+        sg->next_at = sg->bars[0] * LP_BAR;      /* (play starts at tick 0, after a count-in too) */
+        return;
+    }
+    sg->step = -1;
+    sg->next_at = (floordiv(LP.gtick, LP_BAR) + 1) * LP_BAR;
+    scene_at(sg->sc[0], sg->next_at);
+}
+
+void looper_song_on(int on)
+{
+    lsong_t *sg = &LP.song;
+    if (!on && sg->on) {
+        if (LP.xport == XP_PLAYING && LP.stop_at == sg->next_at)
+            LP.stop_at = (int32_t)0x80000000;    /* (the song's own stop) */
+        looper_scene_cancel();
+    }
+    sg->on = (uint8_t)(on != 0);
+    if (sg->on)
+        song_start();
+}
+
+void looper_song_set(int step, int scene, int bars)
+{
+    if (step < 0 || step >= LP_SONG_STEPS)
+        return;
+    LP.song.sc[step] = (uint8_t)lp_clamp(scene, 0, LP_SONG_NONE);
+    LP.song.bars[step] = (uint8_t)lp_clamp(bars, 1, 64);
 }
 
 void looper_scene_cancel(void)

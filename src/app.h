@@ -7,7 +7,7 @@
 #include "session.h"
 #include "synth.h"
 
-enum { PG_MAIN, PG_SOUND, PG_LOOP, PG_GLOBAL, PG_PATCH, PG_FX, PG_SESSION, PG_ARP, PG_CPU, PG_SAVEAS };   /* PG_CPU: SHIFT + FADER BANK;
+enum { PG_MAIN, PG_SOUND, PG_LOOP, PG_GLOBAL, PG_PATCH, PG_FX, PG_SESSION, PG_ARP, PG_CPU, PG_SAVEAS, PG_SONG };   /* PG_CPU: SHIFT + FADER BANK;
                                                                                         * PG_SAVEAS: SHIFT + PATCH */
 enum { SM_SAVE, SM_LOAD, SM_DELETE, SM_SETUPS, SM_LAST };   /* (SM_LAST, 17 Dec: the last jam) */
 enum { VC_SOFT, VC_NORMAL, VC_HARD, VC_FIXED, VC_COUNT };   /* (17 Dec) velocity curves */
@@ -75,6 +75,7 @@ typedef struct {
     uint8_t scale, sroot;        /* the scale the keys keep to (SC_*, SC_OFF none) and its root 0..11 (C..B): the
                                   * song's, kept with it */
     slot_info_t auto_info;       /* (17 Dec) the last jam (LP_AUTO_SLOT), kept by itself when the loops stop */
+    uint8_t song_cur;            /* (17 Dec) the SONG page's step in hand (SHIFT + PAD BANK) */
     uint32_t input_at, stop_at, auto_at;   /* the last input; when the loops stopped; the last jam's last save */
     uint8_t auto_big, auto_told, was_playing;   /* the jam too big to keep (told once); the last jam told of at
                                                  * power-up; the transport was running (stop_at) */

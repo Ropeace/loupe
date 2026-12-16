@@ -109,7 +109,7 @@ enum {
     OP_NOTE, OP_PARAM, OP_BEND, OP_PRESS, OP_MOD, OP_REC, OP_PLAY, OP_STOP, OP_UNDO, OP_REDO, OP_CLEAR, OP_MUTE,
     OP_QUANT, OP_TEMPO, OP_LEVEL, OP_ENGINE, OP_PRESET, OP_MET, OP_CLOSEQ, OP_COUNTIN, OP_MODE, OP_FX, OP_CLICK,
     OP_ENDREC, OP_LENGTH, OP_CLEARAUTO, OP_SWING, OP_RT, OP_CLKSRC, OP_ARP, OP_REPEAT, OP_TRANS, OP_COPY,
-    OP_UPATCH, OP_SCENE, OP_SCENE_CANCEL, OP_TSCENE, OP_SCENE_CLEAR, OP_SCENE_COPY
+    OP_UPATCH, OP_SCENE, OP_SCENE_CANCEL, OP_TSCENE, OP_SCENE_CLEAR, OP_SCENE_COPY, OP_SONG
 };
 typedef struct { uint8_t op, a, b, c; } cmd_t;
 #define QN 512u
@@ -245,6 +245,15 @@ static void run(const cmd_t *c)
     case OP_TSCENE: looper_track_scene(t, c->b); break;     /* a: the track, b: the scene */
     case OP_SCENE_CLEAR: looper_scene_clear(c->a); break;
     case OP_SCENE_COPY: looper_scene_copy(c->a, c->b); break; /* a: the scene, b: the tracks (bits) */
+    case OP_SONG:                                /* (17 Dec) a: 0 on / off (b), 1 the end (b: 1 stop), 2 + n step n's scene
+                                                  * (b) and bars (c) */
+        if (c->a == 0)
+            looper_song_on(c->b);
+        else if (c->a == 1)
+            LP.song.end_stop = c->b;
+        else
+            looper_song_set(c->a - 2, c->b, c->c);
+        break;
     case OP_COPY: {                          /* a: from, b: to */
         int d = c->b;
         arp_stop(d);
@@ -922,6 +931,12 @@ static void scene_tap(int s)
         scene_msg("SCENE ", s + 1, stopped ? ": A COPY" : ": A COPY, PHRASE END");
         return;
     }
+    if (LP.song.on) {                            /* (17 Dec) a scene of your own: the song stops leading */
+        push(OP_SONG, 0, 0, 0);
+        push(OP_SCENE, s, 0, 0);
+        scene_msg("SONG OFF: SCENE ", s + 1, stopped ? "" : " AT PHRASE END");
+        return;
+    }
     if (LP.scene_next == s) {
         push(OP_SCENE_CANCEL, 0, 0, 0);
         scene_msg("SCENE ", s + 1, ": CANCELLED");
@@ -1074,6 +1089,27 @@ void loupe_pad(int i, int vel, int down)
     if (i < 0 || i >= LP_NPADS || splash_input(SPL_PAD, i, down))
         return;
     APP.input_at = APP.now;
+    if (APP.page == PG_SONG && i >= 8) {         /* (17 Dec) the SONG page: a bottom pad writes its scene as the step
+                                                  * in hand (its bars as the step before's), and the next step comes */
+        if (down) {
+            int st = APP.song_cur, bars = st ? LP.song.bars[st - 1] : LP.song.bars[0];
+            push(OP_SONG, 2 + st, i - 8, bars);
+            {
+                char m[24], n[4];
+                scopy(m, "STEP ", sizeof m);
+                fmt_int(n, st + 1);
+                cat(m, n, (int)sizeof m);
+                cat(m, ": SCENE ", (int)sizeof m);
+                fmt_int(n, i - 7);
+                cat(m, n, (int)sizeof m);
+                toast(m);
+            }
+            if (APP.song_cur < LP_SONG_STEPS - 1)
+                APP.song_cur++;
+            APP.dirty = 1;
+        }
+        return;
+    }
     if (APP.page == PG_SESSION) {                /* the top pads pick the slot */
         if (down && i < 8)
             session_pad(i);
@@ -1696,6 +1732,10 @@ void loupe_button(int id, int down)
         break;
     }
     case BTN_PADBANK:                            /* LOOPS -> SCENES -> PLAY */
+        if (s) {                                 /* (17 Dec) SHIFT + PAD BANK: the SONG page (again: back) */
+            toggle_page(PG_SONG);
+            break;
+        }
         APP.padmode = (uint8_t)(APP.padmode == PM_LOOPS ? PM_SCENES : APP.padmode == PM_SCENES ? PM_PLAY : PM_LOOPS);
         APP.hold_trk = -1;
         APP.hold_mask = APP.hold_used = 0;
@@ -1926,6 +1966,28 @@ static void knob_turn(int k, int delta, int pick)
             APP.dirty = 1;
         }
         return;
+    case PG_SONG: {                              /* (17 Dec) knob 1 the step in hand, 2 its scene (END: the song ends
+                                                  * before it), 3 its bars, 4 the song on or off, 5 its end */
+        int st = APP.song_cur % LP_SONG_STEPS;
+        if (k == 0 && pick) {
+            APP.song_cur = (uint8_t)lp_clamp(st + (pick > 0 ? 1 : -1), 0, LP_SONG_STEPS - 1);
+        } else if (k == 1 && pick) {
+            push(OP_SONG, 2 + st, lp_clamp(LP.song.sc[st] + (pick > 0 ? 1 : -1), 0, LP_SONG_NONE), LP.song.bars[st]);
+        } else if (k == 2) {
+            push(OP_SONG, 2 + st, LP.song.sc[st], lp_clamp(LP.song.bars[st] + delta, 1, 64));
+        } else if (k == 3 && pick) {
+            if (pick > 0 && !looper_song_len()) {
+                toast("NO STEPS YET: THE SCENE PADS WRITE THEM");
+            } else {
+                push(OP_SONG, 0, pick > 0, 0);
+                toast(pick < 0 ? "SONG OFF" : LP.xport == XP_STOPPED ? "SONG ON: PLAY STARTS IT" : "SONG ON: FROM THE NEXT BAR");
+            }
+        } else if (k == 4 && pick) {
+            push(OP_SONG, 1, pick > 0, 0);
+        }
+        APP.dirty = 1;
+        break;
+    }
     case PG_GLOBAL:
         if (APP.gpage) {                         /* (17 Dec) page 2: velocity, the pedal, the scale */
             if (k == 0 && pick) {
@@ -2409,6 +2471,13 @@ uint32_t loupe_pad_rgb(int i)
         if (APP.copy_pending == i)
             return blink(150) ? 0xFF8A1E : 0x301808;
         return blink(500) ? TRACK_RGB[i] : scale_rgb(TRACK_RGB[i], 40);
+    }
+    if (APP.page == PG_SONG && i >= 8) {         /* (17 Dec) the SONG page: the step playing's scene white, the
+                                                  * scenes with loops lit */
+        int s = i - 8;
+        if (LP.song.on && LP.song.step >= 0 && LP.song.sc[LP.song.step % LP_SONG_STEPS] == s)
+            return 0xFFFFFF;
+        return looper_scene_used(s) ? scale_rgb(THEME_RGB[APP.theme % LP_NTHEMES], 90) : 0x060606;
     }
     if (APP.padmode == PM_SCENES && i >= 8) {    /* the scenes: the song's white, the one coming blinking with the
                                                   * beat, the others lit if they have loops; a track pad held: its */

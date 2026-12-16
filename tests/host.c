@@ -6029,6 +6029,94 @@ int main(int argc, char **argv)
         CHECK(!strcmp(APP.toast, "YOUR LAST JAM IS KEPT: SHIFT + GLOBE"), "last jam: told of after the start screen");
         APP.sess_mode = SM_SAVE;
     }
+    {   /* (17 Dec) the song: scenes in order, each for its bars, played through by themselves */
+        int ok = 1, b, t;
+        static const int8_t want[8] = {0, 1, 1, 0, 0, 1, 1, 0};   /* S1 x1, S2 x2, S1 x1, again */
+        if (LP.xport != XP_STOPPED)
+            btn(BTN_PLAY);
+        run_ms(50);
+        APP.page = PG_MAIN;
+        APP.padmode = PM_SCENES;
+        if (!looper_scene_used(1)) {             /* scene 2: a copy of what plays (SHIFT + its pad) */
+            loupe_button(BTN_BT, 1);
+            loupe_pad(9, 100, 1); loupe_pad(9, 100, 0);
+            loupe_button(BTN_BT, 0);
+            run_ms(20);
+        }
+        APP.padmode = PM_LOOPS;
+        shift_btn(BTN_PADBANK);                  /* SHIFT + PAD BANK: the SONG page */
+        CHECK(APP.page == PG_SONG, "song: SHIFT + PAD BANK opens the SONG page");
+        APP.song_cur = 0;
+        loupe_pad(8, 100, 1); loupe_pad(8, 100, 0);   /* scene pads: step 1 scene 1, step 2 scene 2, step 3 scene 1 */
+        loupe_pad(9, 100, 1); loupe_pad(9, 100, 0);
+        loupe_pad(8, 100, 1); loupe_pad(8, 100, 0);
+        run_ms(20);
+        CHECK(looper_song_len() == 3 && LP.song.sc[0] == 0 && LP.song.sc[1] == 1 && LP.song.sc[2] == 0 && APP.song_cur == 3,
+              "song: the scene pads write the steps in turn");
+        APP.song_cur = 0;
+        turn(2, -1, 3);                          /* knob 3: step 1's bars 4 -> 1 */
+        APP.song_cur = 1;
+        turn(2, -1, 2);                          /* step 2: 2 bars */
+        APP.song_cur = 2;
+        turn(2, -1, 3);                          /* step 3: 1 bar */
+        run_ms(20);
+        CHECK(LP.song.bars[0] == 1 && LP.song.bars[1] == 2 && LP.song.bars[2] == 1, "song: knob 3 sets a step's bars");
+        turn(3, 1, 2);                           /* knob 4: on */
+        run_ms(20);
+        CHECK(LP.song.on, "song: knob 4 turns it on");
+        APP.last_knob = 1;
+        APP.dirty = 1;
+        run_ms(20);
+        shot("80_song_page");
+        LP.countin = 0;
+        btn(BTN_PLAY);
+        for (b = 0; b < 8; b++) {
+            run_to_tick(b * LP_BAR + LP_BAR / 2);
+            if (LP.scene != want[b]) {
+                printf("   song: bar %d plays scene %d, not %d\n", b + 1, LP.scene + 1, want[b] + 1);
+                ok = 0;
+            }
+        }
+        CHECK(ok, "song: each step's scene for its bars, then again from the top");
+        APP.dirty = 1;
+        run_ms(20);
+        shot("81_song_playing");
+        btn(BTN_PLAY);                           /* stop; the end: stop */
+        run_ms(50);
+        LP.song.end_stop = 1;
+        btn(BTN_PLAY);
+        run_to_tick(4 * LP_BAR - LP_BAR / 8);
+        b = LP.xport == XP_PLAYING && LP.song.step == 2;
+        for (t = 0; t < 400 && LP.xport != XP_STOPPED; t++)
+            run_ms(10);
+        CHECK(b && LP.xport == XP_STOPPED && LP.song.step < 0, "song: THEN STOP stops at its end, the 4th bar's end");
+        LP.song.end_stop = 0;
+        turn(3, -1, 2);                          /* off; playing, then on: from the next bar */
+        run_ms(20);
+        btn(BTN_PLAY);
+        run_to_tick(LP_BAR + LP_BAR / 4);
+        APP.page = PG_SONG;
+        turn(3, 1, 2);
+        run_ms(20);
+        CHECK(LP.song.on && LP.song.step == -1 && LP.song.next_at == 2 * LP_BAR, "song: on while playing: from the next bar");
+        run_to_tick(2 * LP_BAR + LP_BAR / 2);
+        CHECK(LP.song.step == 0 && LP.scene == 0, "song: its first step at that bar");
+        APP.page = PG_MAIN;                      /* a scene of your own: the song stops leading */
+        APP.padmode = PM_SCENES;
+        loupe_pad(9, 100, 1); loupe_pad(9, 100, 0);
+        run_ms(20);
+        CHECK(!LP.song.on && LP.scene_next == 1, "song: a scene pad of your own turns it off");
+        APP.padmode = PM_LOOPS;
+        btn(BTN_PLAY);
+        run_ms(50);
+        LP.song.on = 1;
+        CHECK(session_save(5), "song: saved with the song");
+        LP.song.on = 0;
+        LP.song.sc[1] = LP_SONG_NONE;
+        CHECK(session_load(5) && LP.song.on && looper_song_len() == 3 && LP.song.bars[1] == 2, "song: the song file keeps it");
+        LP.song.on = 0;
+        LP.countin = 1;
+    }
     printf("\n%s: %d failure(s), %.1f s of audio\n", fails ? "FAILED" : "PASSED", fails, (double)wav_frames / LP_SR);
     return fails ? 1 : 0;
 }

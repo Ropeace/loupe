@@ -8,7 +8,7 @@
  *
  * Format (little-endian), version 2:
  *   header (16): "LOUP", version, tracks (8), loops (tracks with a loop), bpm10 (2), close_q, countin, met_on,
- *                met_level, master, clock_src, 0
+ *                met_level, master, clock_src, flags (17 Dec: 2, a song block follows the scenes; 0 before)
  *   effects (16, v2): size, tone, delay time, feedback, comp, bypass, note repeat on, its rate, the sidechain's
  *                source + 1 (0: before 10 Dec) and release, the chorus / flanger's type + 1 (0: before), rate,
  *                depth, feedback, the scale the keys keep to + 1 and its root (17 Dec; 0 x 2 before: none)
@@ -21,6 +21,8 @@
  *                the events, each tick (2), kind, d1, d2 (the loop each track plays)
  *   scenes (v3, v5; 6 Dec: written when anything is beyond scene 1): the song's scene, 0; then each track: the scene it
  *                plays, its kept clips (count); each clip: its scene, len (2), events (2), the events as above
+ *   the song (17 Dec, written when it has steps or is on; header flag 2): on, its end (1: stop), then its 16 steps,
+ *                each its scene (8: none) and bars (older firmware can't read a song with one: its hash is further on)
  *   the FNV-1a hash of everything before it (4)
  * Version 1 (step 6) is read too: no effects (the defaults; sends 0), no transpose, no arp. Versions: 2 the base,
  * 3 with scenes, 4 with the tracks' own effects (10 Dec: written only when one is away from neutral, so a session
@@ -141,7 +143,7 @@ static int has_loop(const track_lp_t *t) { return t->state == TS_PLAY && looper_
 /* ----------------------------------------------------------------- saving --- */
 int session_save(int slot)
 {
-    int i, k, loops = 0, mix;
+    int i, k, loops = 0, mix, song = looper_song_len() > 0 || LP.song.on;
     uint8_t h[4];
     if (!loupe_store_open(slot, 1))
         return 0;
@@ -162,7 +164,7 @@ int session_save(int slot)
     w_u8(APP.met_level);
     w_u8(synth_fx(FXG_MASTER));
     w_u8(LP.clock_src);
-    w_u8(0);
+    w_u8(song ? 2 : 0);                          /* (17 Dec) the flags: a song block */
     w_u8(synth_fx(FXG_SIZE));
     w_u8(synth_fx(FXG_TONE));
     w_u8(synth_fx(FXG_TIME));
@@ -260,6 +262,14 @@ int session_save(int slot)
                     w_u8(e->d2);
                 }
             }
+        }
+    }
+    if (song) {                                  /* (17 Dec) the song */
+        w_u8(LP.song.on);
+        w_u8(LP.song.end_stop);
+        for (k = 0; k < LP_SONG_STEPS; k++) {
+            w_u8(LP.song.sc[k]);
+            w_u8(LP.song.bars[k]);
         }
     }
     h[0] = (uint8_t)shash;
@@ -433,6 +443,26 @@ static int parse(int slot, int apply)
             }
         }
     }
+    if (ok && apply) {                           /* (17 Dec) the song: none before (and none in a song without one) */
+        for (k = 0; k < LP_SONG_STEPS; k++) {
+            LP.song.sc[k] = LP_SONG_NONE;
+            LP.song.bars[k] = 4;
+        }
+        LP.song.on = LP.song.end_stop = 0;
+        LP.song.step = -1;
+    }
+    if (ok && (h[15] & 2)) {
+        uint8_t sg[2 + 2 * LP_SONG_STEPS];
+        ok = r_get(sg, (int)sizeof sg);
+        if (ok && apply) {
+            for (k = 0; k < LP_SONG_STEPS; k++) {
+                LP.song.sc[k] = (uint8_t)(sg[2 + 2 * k] <= LP_SONG_NONE ? sg[2 + 2 * k] : LP_SONG_NONE);
+                LP.song.bars[k] = (uint8_t)lp_clamp(sg[3 + 2 * k], 1, 64);
+            }
+            LP.song.end_stop = (uint8_t)(sg[1] != 0);
+            LP.song.on = (uint8_t)(sg[0] != 0 && looper_song_len() > 0);
+        }
+    }
     if (ok) {                                    /* the hash of everything read */
         uint32_t want = shash;
         uint8_t hb[4];
@@ -489,7 +519,7 @@ int session_load(int slot)
  * keeps (the loop's and its kept clips') and its clips, the scenes and the hash */
 int session_size_bound(void)
 {
-    int i, s, n = 16 + 16 + 2 + 4;
+    int i, s, n = 16 + 16 + 2 + 4 + 2 + 2 * LP_SONG_STEPS;   /* (+ the song) */
     for (i = 0; i < LP_NTRK; i++) {
         n += 12 + SP_COUNT + 1 + 16 * 8 + 16 + 8 + 2 + 2;
         n += 5 * (LP.t[i].nev + (LP_MAXEV - LP.sc[i].top));
