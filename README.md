@@ -40,8 +40,8 @@ The emulator runs the same C code that will run on the keyboard, compiled to Web
 - sounds: drums (step 2), the VA synth (step 3), the DX7 keys (step 4), an organ, mallets, plucked strings, a
   string machine and a wavetable synth
 - the screen: main view (the selected track as a piano roll: notes on pitch rows, a drum kit as a step grid, its knob
-  moves as a curve; all 8 tracks under it as strips), sound pages (8 knobs in a row), loop, global and preset pages,
-  pop-ups, count-in
+  moves as a curve; under it the knob row, what each of the 8 knobs turns there, with where it stands; all 8 tracks
+  under that as strips), sound pages (8 knobs in a row), loop, global and preset pages, pop-ups, count-in
 
 ## On the keyboard (hardware build 1)
 

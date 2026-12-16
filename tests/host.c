@@ -139,6 +139,7 @@ static int is_acc(int r, int g, int b)
     return abs(r - acc_r) < 24 && abs(g - acc_g) < 24 && abs(b - acc_b) < 24;
 }
 static int is_white(int r, int g, int b) { return r > 200 && g > 200 && b > 200; }
+static int is_grey(int r, int g, int b) { return r > 100 && abs(r - g) < 16 && abs(g - b) < 16; }   /* the knob row's names and bars */
 static int count_in(int x0, int y0, int x1, int y1, int (*is)(int, int, int))
 {
     int x, y, n = 0, r, g, b;
@@ -5461,6 +5462,62 @@ int main(int argc, char **argv)
         }
         fx_dry(0);
         synth_set_engine(P, ENG_VA);
+    }
+    {   /* (16 Dec) the knob row on the main screen (rows 114..128): each knob's name (the selected track's first SOUND
+         * page, which the knobs turn there) in its column; the knob being turned lit while its pop-up shows, no other
+         * pop-up lighting any; every engine's names, a column a knob */
+        uint32_t a = THEME_RGB[APP.theme % LP_NTHEMES];
+        int e, k, lit[8], txt[8], e0 = synth_engine(2), nl, nt, okall = 1;
+        char msg[160];
+        acc_r = (int)(((a >> 16) & 0xF8) * 255 / 248), acc_g = (int)(((a >> 8) & 0xFC) * 255 / 252);
+        acc_b = (int)((a & 0xF8) * 255 / 248);
+#define KROW() do { grab(); for (k = 0, nl = nt = 0; k < 8; k++) {                                          \
+            lit[k] = count_in(k * 30, 114, k * 30 + 30, 129, is_acc); txt[k] = count_in(k * 30, 114, k * 30 + 30, 129, is_grey); \
+            nl += lit[k] > 0; nt += txt[k] > 0; } } while (0)
+        APP.page = PG_MAIN;
+        APP.sel = 2;
+        synth_set_engine(2, ENG_VA);
+        APP.pop_until = 0;
+        run_ms(20);
+        KROW();
+        CHECK(nt == 8 && nl == 0, "knob row: the VA's eight knob names, none lit");
+        loupe_encoder(0, 2);
+        run_ms(20);
+        KROW();
+        CHECK(APP.pop_until && lit[0] > 0 && nl == 1, "knob row: knob 1 turned, its name lit (its pop-up showing)");
+        loupe_encoder(3, 2);
+        run_ms(20);
+        KROW();
+        CHECK(lit[3] > 0 && nl == 1, "knob row: then knob 4, its name lit instead");
+        loupe_button(BTN_BT, 1);                 /* SHIFT + knob 1: the master volume's pop-up lights none */
+        loupe_encoder(0, 1);
+        run_ms(20);
+        KROW();
+        loupe_encoder(0, -1);
+        loupe_button(BTN_BT, 0);
+        CHECK(APP.pop_until && nl == 0, "knob row: the master volume's pop-up (SHIFT + knob 1) lights no name");
+        run_ms(1600);
+        KROW();
+        CHECK(!APP.pop_until && nl == 0 && nt == 8, "knob row: the pop-up gone, no name lit");
+        for (e = 0; e < ENG_COUNT; e++) {
+            const ppage_t *pg;
+            int bad = 0;
+            synth_set_engine(2, e);
+            run_ms(20);
+            pg = synth_page(2, 0);
+            KROW();
+            snprintf(msg, sizeof msg, "knob row: %s:", synth_engine_name(e));
+            for (k = 0; k < 8; k++) {
+                bad += (txt[k] > 0) != (pg->p[k].label != 0);
+                strncat(msg, " ", sizeof msg - strlen(msg) - 1);
+                strncat(msg, pg->p[k].label ? pg->p[k].label : "-", sizeof msg - strlen(msg) - 1);
+            }
+            okall &= !bad;
+            CHECK(!bad, msg);
+        }
+        (void)okall;
+        synth_set_engine(2, e0);
+#undef KROW
     }
     printf("\n%s: %d failure(s), %.1f s of audio\n", fails ? "FAILED" : "PASSED", fails, (double)wav_frames / LP_SR);
     return fails ? 1 : 0;

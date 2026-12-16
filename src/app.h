@@ -38,6 +38,7 @@ typedef struct {
     uint32_t pop_until;          /* the knob pop-up on the main view */
     char pop_label[20], pop_value[16];
     int16_t pop_frac;            /* 0..256: its bar, -1 none */
+    int8_t pop_knob;             /* the knob whose parameter it shows (the knob row lights it), -1 any other */
     uint32_t toast_until;
     char toast[40];
     uint8_t fader_pick[LP_NFADERS];

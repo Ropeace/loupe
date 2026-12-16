@@ -1713,7 +1713,9 @@ void loupe_screen_message(const char *title, const char *line)
  * anyway; every frame while recording). The UI only reads the looper: a pairing taken while the audio inserts an
  * event can be off for one frame. */
 #define RL_Y 23                  /* the roll: rows RL_Y .. RL_Y + RL_H - 1 */
-#define RL_H 105
+#define RL_H 91                  /* (105 before the knob row, 16 Dec) */
+#define KR_Y (RL_Y + RL_H)       /* the knob row: KR_Y .. KR_Y + KR_H - 1, between the roll and the strips */
+#define KR_H 15
 #define RL_X1 236                /* its right edge (exclusive); its left: after the labels */
 #define AU_H 14                  /* the knob-move band at its bottom (a track with moves) */
 #define ST_Y0 131                /* the strips: 8 rows of ST_DY */
@@ -2241,6 +2243,28 @@ static void digit35(int x, int y, int d, uint16_t c)
                 gfx_fill(x + k, y + r, 1, 1, c);
 }
 
+/* (16 Dec) the knob row: what the eight knobs turn on this screen (the selected track's first SOUND page), each
+ * knob's 4-letter name in its column, left to right like the knobs, a bar under it where it stands; the knob being
+ * turned (its pop-up showing) lit */
+static void knob_names(void)
+{
+    const ppage_t *pg = synth_page(APP.sel, 0);
+    int t = APP.sel, i;
+    if (gfx_band_y1() <= KR_Y || gfx_band_y0() >= KR_Y + KR_H)
+        return;
+    gfx_fill(0, KR_Y, SCR_W, KR_H, C_BG);
+    for (i = 0; i < 8; i++) {
+        const pdesc_t *d = &pg->p[i];
+        int x = i * 30, act = APP.pop_until && i == APP.pop_knob, f;
+        if (!d->label)
+            continue;
+        gfx_text_c(x + 15, KR_Y - 3, &FONT_S, d->label, act ? C_ACC : C_SOFT);
+        f = d->max ? (synth_param(t, d->id) - d->min) * 22 / (d->max - d->min) : 0;
+        gfx_fill(x + 4, KR_Y + KR_H - 3, 22, 2, C_LANE);
+        gfx_fill(x + 4, KR_Y + KR_H - 3, lp_clamp(f, 0, 22), 2, act ? C_ACC : RGB(138, 138, 144));
+    }
+}
+
 static void strip(int i)
 {
     const track_lp_t *t = &LP.t[i];
@@ -2512,6 +2536,7 @@ void ui_draw(void)
             roll_frame();
         main_header();
         big_roll();
+        knob_names();
         for (i = 0; i < LP_NTRK; i++)
             strip(i);
         footer_bar();

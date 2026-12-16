@@ -380,6 +380,7 @@ static void pop(const char *label, const char *value, int frac)
     scopy(APP.pop_label, label, sizeof APP.pop_label);
     scopy(APP.pop_value, value, sizeof APP.pop_value);
     APP.pop_frac = (int16_t)frac;
+    APP.pop_knob = -1;
     APP.pop_until = APP.now + 1200u;
     APP.dirty = 1;
 }
@@ -1591,8 +1592,10 @@ static void edit_param(int k, int delta, int pick)
     push(OP_PARAM, t, d->id, v);
     APP.last_knob = (uint8_t)k;
     param_text(t, d->id, v, b);
-    if (APP.page == PG_MAIN)
+    if (APP.page == PG_MAIN) {
         pop(d->name, b, d->max ? (v - d->min) * 256 / (d->max - d->min) : 0);
+        APP.pop_knob = (int8_t)k;                /* (the knob row lights its name) */
+    }
     APP.dirty = 1;
 }
 
