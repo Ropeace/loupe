@@ -548,6 +548,10 @@ static int wave_at(int shape, int ph, int pw, int lfo, int cyc)   /* ph 0..255 i
             return SH[cyc & 7];
         shape = shape == VL_SIN ? VW_SIN : shape == VL_TRI ? VW_TRI : shape == VL_SAW ? VW_SAW : VW_SQR;
     }
+    if (shape == VW_NOISE) {                     /* (16 Dec, OSC 2's noise: a steady scribble, the same each time) */
+        uint32_t h = (uint32_t)(ph + cyc * 256) * 2654435761u;
+        return (int)((h >> 24) & 255) - 128;
+    }
     if (shape == VW_SAW)
         return 127 - ph;
     if (shape == VW_SQR)
@@ -825,22 +829,32 @@ static int sound_pictures(int t, int n)
             pic_filter(PIC_X0, P(VA_FTYPE), P(VA_CUT), P(VA_RES), P(VA_FENV) - 64, k < 4);
             pic_adsr(PIC_X1, "AMP", P(VA_ATK), P(VA_DEC), P(VA_SUS), P(VA_REL), k >= 4, k - 4);
         } else if (n == 1) {
-            static const char *const W[VW_COUNT] = {"SAW", "SQR", "TRI", "SIN"};
-            char r[12];
+            static const char *const W[VW_COUNT] = {"SAW", "SQR", "TRI", "SIN", "NOISE"};
+            char r[14], r1[14];
             int tune = P(VA_TUNE) - 24, cyc = tune >= 12 ? 4 : tune >= 7 ? 3 : tune <= -12 ? 1 : 2;
-            pic_wave(PIC_X0, "OSC 1", W[P(VA_W1) & 3], P(VA_W1), P(VA_PW), 2, 127, 0, k == 0 || k == 5 || k == 6);
+            int w1 = lp_clamp(P(VA_W1), 0, VW_SIN), w2 = lp_clamp(P(VA_W2), 0, VW_COUNT - 1);
+            r1[0] = 0;
+            if (P(VA_XMOD))                      /* (16 Dec: OSC 2 bends it) */
+                scat(r1, "XMOD ");
+            scat(r1, W[w1]);
+            pic_wave(PIC_X0, "OSC 1", r1, w1, P(VA_PW), 2, 127, 0, k == 0 || k == 5 || k == 6);
             r[0] = 0;
             if (P(VA_SYNC))
                 scat(r, "SYNC ");
-            scat(r, W[P(VA_W2) & 3]);
-            pic_wave(PIC_X1, "OSC 2", r, P(VA_W2), P(VA_PW), cyc, P(VA_MIX), 0, !(k == 0 || k == 5 || k == 6));
+            scat(r, W[w2]);
+            pic_wave(PIC_X1, "OSC 2", r, w2, P(VA_PW), cyc, P(VA_MIX), 0, !(k == 0 || k == 5 || k == 6));
         } else if (n == 2) {
             pic_filter(PIC_X0, P(VA_FTYPE), P(VA_CUT), P(VA_RES), P(VA_FENV) - 64, k < 4);
             pic_adsr(PIC_X1, "FILTER ENV", P(VA_FA), P(VA_FD), P(VA_FS), P(VA_FR), k >= 4, k - 4);
         } else {
             static const char *const D[VD_COUNT] = {"PITCH", "OSC 2", "FILTER", "PW", "AMP"};
-            pic_wave(PIC_X0, "LFO", D[lp_clamp(P(VA_LDEST), 0, VD_COUNT - 1)], P(VA_LSHAPE), 64,
-                     1 + P(VA_LRATE) * 7 / 127, lp_clamp(20 + P(VA_LDEPTH), 0, 127), 1, k < 4);
+            if (P(VA_LSHAPE) == VL_ENV) {        /* (16 Dec) the filter envelope as the source: its shape, to where */
+                char tt[16] = "ENV > ";
+                scat(tt, D[lp_clamp(P(VA_LDEST), 0, VD_COUNT - 1)]);
+                pic_adsr(PIC_X0, tt, P(VA_FA), P(VA_FD), P(VA_FS), P(VA_FR), k < 4, -1);
+            } else
+                pic_wave(PIC_X0, "LFO", D[lp_clamp(P(VA_LDEST), 0, VD_COUNT - 1)], P(VA_LSHAPE), 64,
+                         1 + P(VA_LRATE) * 7 / 127, lp_clamp(20 + P(VA_LDEPTH), 0, 127), 1, k < 4);
             pic_voices(PIC_X1, P(VA_UNISON) & 3, P(VA_SPREAD), P(VA_MODE), P(VA_VOL), k >= 4);
         }
         return 1;

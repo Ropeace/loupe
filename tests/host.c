@@ -250,6 +250,30 @@ static double rms_in(long from, long to, int ch)
         e += (double)wav[i * 2 + ch] * wav[i * 2 + ch];
     return to > from ? sqrt(e / (double)(to - from)) : 0;
 }
+/* (16 Dec) the mean power of channel 0 at f Hz over [from, to): Goertzel on Hann-windowed 2048-sample frames, a
+ * half frame apart, averaged (steady for noise) */
+static double power_at(long from, long to, double f)
+{
+    double sum = 0, cw = 2 * cos(2 * M_PI * f / LP_SR);
+    long fr = 0, a, i;
+    for (a = from; a + 2048 <= to; a += 1024, fr++) {
+        double s1 = 0, s2 = 0;
+        for (i = 0; i < 2048; i++) {
+            double x = wav[(a + i) * 2] * (0.5 - 0.5 * cos(2 * M_PI * (double)i / 2047)), s0 = x + cw * s1 - s2;
+            s2 = s1;
+            s1 = s0;
+        }
+        sum += s1 * s1 + s2 * s2 - cw * s1 * s2;
+    }
+    return fr ? sum / (double)fr : 0;
+}
+static long crossings(long from, long to)        /* channel 0's upward zero crossings */
+{
+    long n = 0, i;
+    for (i = from + 1; i < to; i++)
+        n += wav[(i - 1) * 2] < 0 && wav[i * 2] >= 0;
+    return n;
+}
 /* the pitch of channel 0 over [from, from + n), near expect Hz: the autocorrelation's peak between 0.8 and 1.25 of
  * its period, between samples by a parabola */
 static double pitch_ac(long from, long n, double expect)
@@ -1190,6 +1214,76 @@ static int preset_lab(int eng)
     return 0;
 }
 
+/* the VA's filter and its extremes (16 Dec): WAV files in build/valab for tools to measure (tools: build/host --va-lab):
+   noise_<res>.wav: OSC 2's noise alone through the 24 dB ladder at cutoff 80 (C4 held 1.5 s), for five resonances;
+   lp12_<res>.wav the same through the 12 dB SVF; then every corner of cutoff, resonance, drive, cross-mod, sync and
+   the note range for 150 ms each (under the sanitizers: no overflow), its peak printed */
+static int va_lab(void)
+{
+    static const int RES[5] = {0, 64, 100, 118, 127};
+    static const int CUTS[3] = {0, 70, 127}, NOTES[3] = {12, 60, 115};
+    char path[96];
+    int r, c, d, x, y, n, worst = 0;
+    if (system("mkdir -p build/valab") != 0)
+        return 2;
+    loupe_init();
+    run_ms(50);
+    synth_set_engine(4, ENG_VA);
+    for (y = 0; y < 2; y++)
+        for (r = 0; r < 5; r++) {
+            synth_load_preset(4, synth_init_preset(ENG_VA));
+            synth_set_param(4, FX_REV, 0);
+            synth_set_param(4, FX_DLY, 0);
+            synth_set_param(4, VA_W2, VW_NOISE);
+            synth_set_param(4, VA_MIX, 127);
+            synth_set_param(4, VA_CUT, 80);
+            synth_set_param(4, VA_RES, RES[r]);
+            synth_set_param(4, VA_FTYPE, y ? VF_LP12 : VF_LP24);
+            synth_set_param(4, VA_KTRK, 0);
+            synth_set_param(4, VA_SUS, 127);
+            run_ms(100);
+            wav_frames = 0;
+            synth_note(4, 60, 100, 1);
+            run_ms(1500);
+            synth_note(4, 60, 0, 0);
+            run_ms(300);
+            snprintf(path, sizeof path, "build/valab/%s_%03d.wav", y ? "lp12" : "noise", RES[r]);
+            write_wav(path);
+        }
+    for (c = 0; c < 3; c++)
+        for (r = 0; r < 2; r++)
+            for (d = 0; d < 2; d++)
+                for (x = 0; x < 2; x++)
+                    for (y = 0; y < 2; y++)
+                        for (n = 0; n < 3; n++) {
+                            int peak = 0, i;
+                            synth_load_preset(4, 0);
+                            synth_set_param(4, VA_CUT, CUTS[c]);
+                            synth_set_param(4, VA_RES, r * 127);
+                            synth_set_param(4, VA_DRIVE, d * 127);
+                            synth_set_param(4, VA_XMOD, x * 127);
+                            synth_set_param(4, VA_SYNC, y);
+                            synth_set_param(4, VA_FENV, 127);
+                            synth_set_param(4, VA_FTYPE, VF_LP24);
+                            synth_set_param(4, VA_VOL, 127);
+                            wav_frames = 0;
+                            synth_note(4, NOTES[n], 127, 1);
+                            synth_note(4, NOTES[n] + 7, 127, 1);
+                            run_ms(150);
+                            synth_note(4, NOTES[n], 0, 0);
+                            synth_note(4, NOTES[n] + 7, 0, 0);
+                            for (i = 0; i < wav_frames * 2; i++)
+                                peak = abs(wav[i]) > peak ? abs(wav[i]) : peak;
+                            worst = peak > worst ? peak : worst;
+                            if (peak > 30000)
+                                printf("loud: cut %d res %d drive %d xmod %d sync %d note %d: peak %d\n", CUTS[c], r * 127,
+                                       d * 127, x * 127, y, NOTES[n], peak);
+                            run_ms(400);
+                        }
+    printf("corners: the loudest peak %d\n", worst);
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     int i;
@@ -1210,6 +1304,8 @@ int main(int argc, char **argv)
         return perc_groove();
     if (argc > 2 && !strcmp(argv[1], "--demo"))
         return engine_demo(atoi(argv[2]));
+    if (argc > 1 && !strcmp(argv[1], "--va-lab"))
+        return va_lab();
     if (argc > 2 && !strcmp(argv[1], "--presets"))
         return preset_lab(atoi(argv[2]));
     if (argc > 1 && !strcmp(argv[1], "--make-setups"))
@@ -1695,7 +1791,7 @@ int main(int argc, char **argv)
     {
         /* a clean sine: OSC 1 alone, the filter open */
         static const struct { int id, v; } clean[] = {
-            {VA_W1, VW_SIN}, {VA_W2, VW_SIN}, {VA_MIX, 0}, {VA_CUT, 127}, {VA_RES, 0}, {VA_DRIVE, 0}, {VA_NOISE, 0},
+            {VA_W1, VW_SIN}, {VA_W2, VW_SIN}, {VA_MIX, 0}, {VA_CUT, 127}, {VA_RES, 0}, {VA_DRIVE, 0}, {VA_XMOD, 0},
             {VA_FENV, 64}, {VA_KTRK, 0}, {VA_VELF, 0}, {VA_LDEPTH, 0}, {VA_UNISON, 0}, {VA_SYNC, 0}, {VA_MODE, VM_MONO},
             {VA_GLIDE, 0}, {VA_ATK, 0}, {VA_SUS, 127}, {VA_TUNE, VA_TUNE0}, {VA_DETUNE, 0}, {VA_FTYPE, VF_LP12}};
         long t1, i, cross = 0;
@@ -1749,9 +1845,13 @@ int main(int argc, char **argv)
                 }
                 last = t;
             }
-            printf("   vibrato DPTH 30: %+.1f .. %+.1f cents, average %+.2f\n", lo, hi, sum / (n ? n : 1));
-            CHECK(hi > 12 && hi < 19 && lo < -12 && lo > -19, "the pitch LFO at DPTH 30 swings about +-15 cents");
-            CHECK(fabs(sum / (n ? n : 1)) < 1.5, "the pitch LFO swings evenly around the note");
+            {   /* (16 Dec) the voice's drift moves its centre a few cents: the swing is measured around it */
+                double avg = sum / (n ? n : 1);
+                printf("   vibrato DPTH 30: %+.1f .. %+.1f cents, average %+.2f (the voice's drift)\n", lo, hi, avg);
+                CHECK(hi - avg > 12 && hi - avg < 19 && lo - avg < -12 && lo - avg > -19,
+                      "the pitch LFO at DPTH 30 swings about +-15 cents");
+                CHECK(fabs(avg) < 4 && fabs((hi - avg) + (lo - avg)) < 3, "the pitch LFO swings evenly around the note");
+            }
             synth_set_param(2, VA_LDEPTH, 0);
         }
         synth_note(2, 69, 0, 0);
@@ -1812,6 +1912,105 @@ int main(int argc, char **argv)
             CHECK(rms[VF_HP] < rms[VF_LP12] * 0.6 && rms[VF_BP] < rms[VF_LP12] * 0.8, "high-pass and band-pass thin a low saw");
             CHECK(rms[VF_LP24] < rms[VF_LP12], "the 24 dB low-pass is steeper");
             synth_set_param(2, VA_FTYPE, VF_LP12);
+        }
+
+        /* (16 Dec) the Jupiter-style parts. The ladder (24 dB) on OSC 2's noise at cutoff 80 (1563 Hz): 24 dB an octave
+         * above it; its resonance peaks at the cutoff and thins the bass, but not by much (half given back) */
+        {
+            double fc = 1563, pk[2], lo[2], o2[2], o4[2];
+            int r;
+            synth_set_param(2, VA_W2, VW_NOISE);
+            synth_set_param(2, VA_MIX, 127);
+            synth_set_param(2, VA_CUT, 80);
+            synth_set_param(2, VA_FTYPE, VF_LP24);
+            synth_set_param(2, VA_KTRK, 0);
+            for (r = 0; r < 2; r++) {
+                synth_set_param(2, VA_RES, r ? 118 : 0);
+                synth_note(2, 60, 100, 1);
+                run_ms(100);
+                t1 = frame_pos;
+                run_ms(1500);
+                pk[r] = 10 * log10(power_at(t1, frame_pos, fc) + 1);
+                lo[r] = 10 * log10(power_at(t1, frame_pos, 150) + 1);
+                o2[r] = 10 * log10(power_at(t1, frame_pos, 2 * fc) + 1);
+                o4[r] = 10 * log10(power_at(t1, frame_pos, 4 * fc) + 1);
+                synth_note(2, 60, 0, 0);
+                run_ms(200);
+            }
+            printf("   ladder: res 0: 150 Hz %.1f, fc %.1f, 2fc %.1f, 4fc %.1f dB; res 118: 150 Hz %.1f, fc %.1f dB\n",
+                   lo[0], pk[0], o2[0], o4[0], lo[1], pk[1]);
+            CHECK(o2[0] - o4[0] > 18 && o2[0] - o4[0] < 30, "ladder: 24 dB an octave above the cutoff");
+            CHECK((pk[1] - lo[1]) - (pk[0] - lo[0]) > 15, "ladder: the resonance peaks at the cutoff");
+            CHECK(lo[1] < lo[0] - 1 && lo[1] > lo[0] - 10, "ladder: the resonance thins the bass a little");
+            synth_set_param(2, VA_RES, 0);
+            synth_set_param(2, VA_CUT, 127);     /* noise, the filter open: crossings far above a tone's */
+            synth_note(2, 60, 100, 1);
+            run_ms(100);
+            t1 = frame_pos;
+            run_ms(500);
+            r = (int)crossings(t1, frame_pos) * 2;
+            synth_note(2, 60, 0, 0);
+            run_ms(200);
+            printf("   OSC 2 noise: %d crossings a second\n", r);
+            CHECK(r > 4000, "OSC 2's NOISE wave is noise");
+            synth_set_param(2, VA_W2, VW_SIN);
+            synth_set_param(2, VA_MIX, 0);
+            synth_set_param(2, VA_FTYPE, VF_LP12);
+        }
+        /* cross-mod: OSC 1 a sine (A3, 220 Hz), OSC 2 (silent in the mix) a sine a fifth up bending it: sidebands at
+         * 220 + 330 Hz come up, the pitch stays; bounded */
+        {
+            double sb0, sb1, f0, f1;
+            int peak = 0;
+            synth_set_param(2, VA_TUNE, VA_TUNE0 + 7);
+            synth_note(2, 57, 100, 1);
+            run_ms(100);
+            t1 = frame_pos;
+            run_ms(500);
+            sb0 = 10 * log10(power_at(t1, frame_pos, 549.6) + 1);
+            f0 = 10 * log10(power_at(t1, frame_pos, 220) + 1);
+            synth_set_param(2, VA_XMOD, 110);
+            run_ms(100);
+            t1 = frame_pos;
+            run_ms(500);
+            sb1 = 10 * log10(power_at(t1, frame_pos, 549.6) + 1);
+            f1 = 10 * log10(power_at(t1, frame_pos, 220) + 1);
+            for (i = t1; i < frame_pos; i++)
+                peak = abs(wav[i * 2]) > peak ? abs(wav[i * 2]) : peak;
+            synth_note(2, 57, 0, 0);
+            run_ms(200);
+            printf("   cross-mod: 220 Hz %.1f -> %.1f dB, its sideband at 550 Hz %.1f -> %.1f dB (peak %d)\n", f0, f1, sb0, sb1,
+                   peak);
+            CHECK(sb1 - sb0 > 25 && f1 > f0 - 10 && peak < 30000, "cross-mod: OSC 2 bends OSC 1 (sidebands, the pitch kept)");
+            synth_set_param(2, VA_XMOD, 0);
+            synth_set_param(2, VA_TUNE, VA_TUNE0);
+        }
+        /* the filter envelope as the LFO's source, to OSC 2 with sync: the classic sweep, bright at the start */
+        {
+            long c0, c1;
+            static const struct { int id, v; } sw[] = {
+                {VA_W1, VW_SAW}, {VA_W2, VW_SAW}, {VA_MIX, 127}, {VA_SYNC, 1}, {VA_LSHAPE, VL_ENV}, {VA_LDEST, VD_OSC2},
+                {VA_LDEPTH, 127}, {VA_FA, 0}, {VA_FD, 50}, {VA_FS, 0}, {VA_FR, 20}, {VA_CUT, 127}, {VA_FENV, 64}};
+            for (i = 0; i < (long)(sizeof sw / sizeof sw[0]); i++)
+                synth_set_param(2, sw[i].id, sw[i].v);
+            synth_note(2, 45, 100, 1);
+            t1 = frame_pos;
+            run_ms(60);
+            c0 = crossings(t1, frame_pos);
+            run_ms(900);
+            t1 = frame_pos;
+            run_ms(60);
+            c1 = crossings(t1, frame_pos);
+            synth_note(2, 45, 0, 0);
+            run_ms(200);
+            printf("   sync sweep: %ld crossings in the first 60 ms, %ld a second later\n", c0, c1);
+            CHECK(c0 > c1 * 3 / 2, "the filter envelope sweeps OSC 2 (LFO SHAPE ENV)");
+            synth_set_param(2, VA_SYNC, 0);
+            synth_set_param(2, VA_MIX, 0);
+            synth_set_param(2, VA_LSHAPE, VL_SIN);
+            synth_set_param(2, VA_LDEPTH, 0);
+            synth_set_param(2, VA_W1, VW_SIN);
+            synth_set_param(2, VA_W2, VW_SIN);
         }
 
         /* unison: four voices on one key; spread puts them apart in stereo */
@@ -1977,6 +2176,27 @@ int main(int argc, char **argv)
         run_ms(20);
         shot("20_va_lfo_page");
         CHECK(synth_param(2, VA_UNISON) == 2, "UNISON from the LFO page");
+        {   /* (16 Dec) the envelope as the source, then cross-mod and OSC 2's noise on the OSC page */
+            int ls = synth_param(2, VA_LSHAPE), w2 = synth_param(2, VA_W2);
+            synth_set_param(2, VA_LSHAPE, VL_ENV);
+            synth_set_param(2, VA_LDEST, VD_OSC2);
+            APP.last_knob = 2;
+            APP.dirty = 1;
+            run_ms(20);
+            shot("20b_va_env_source");
+            synth_set_param(2, VA_LSHAPE, ls);
+            APP.sound_page = 1;                  /* OSC */
+            synth_set_param(2, VA_XMOD, 70);
+            synth_set_param(2, VA_W2, VW_NOISE);
+            APP.last_knob = 6;
+            APP.dirty = 1;
+            run_ms(20);
+            shot("20c_va_xmod_noise");
+            synth_set_param(2, VA_XMOD, 0);
+            synth_set_param(2, VA_W2, w2);
+            APP.sound_page = 3;                  /* LFO, as before */
+            APP.dirty = 1;
+        }
         loupe_button(BTN_PARA, 1); loupe_button(BTN_PARA, 0);
         loupe_button(BTN_PATCH, 1); loupe_button(BTN_PATCH, 0);
         loupe_encoder(0, 6);
@@ -5792,6 +6012,47 @@ int main(int argc, char **argv)
         }
         APP.sess_mode = SM_SAVE;
         APP.page = PG_MAIN;
+    }
+    {   /* (16 Dec) the VA's knob 15 was NOISE, it is CROSS MOD now: a song or a patch bank saved before (its flag 0)
+         * drops it on load, one saved now keeps it */
+        static uint8_t buf[LP_NTRK * 6000 + 4096];
+        int n, i, cut0;
+        uint32_t h;
+        synth_set_engine(5, ENG_VA);
+        synth_load_preset(5, 0);
+        cut0 = synth_param(5, VA_CUT);
+        synth_set_param(5, VA_XMOD, 50);
+        CHECK(session_save(7), "VA cross-mod: a song saved");
+        n = store_len[7];
+        memcpy(buf, store_data[7], (size_t)n);
+        synth_set_param(5, VA_XMOD, 0);
+        CHECK(buf[15] == 1 && session_load_mem(buf, n) && synth_param(5, VA_XMOD) == 50,
+              "VA cross-mod: a song saved now keeps it (its flag 1)");
+        buf[15] = 0;                             /* as one saved before 16 Dec: the hash made again */
+        for (h = 2166136261u, i = 0; i < n - 4; i++)
+            h = (h ^ buf[i]) * 16777619u;
+        buf[n - 4] = (uint8_t)h; buf[n - 3] = (uint8_t)(h >> 8); buf[n - 2] = (uint8_t)(h >> 16); buf[n - 1] = (uint8_t)(h >> 24);
+        CHECK(session_load_mem(buf, n) && synth_engine(5) == ENG_VA && synth_param(5, VA_XMOD) == 0
+              && synth_param(5, VA_CUT) == cut0,
+              "VA cross-mod: an older song's NOISE goes, the rest stays");
+        memset(UPATCH, 0, sizeof UPATCH);
+        UPATCH[3].used = 1;
+        UPATCH[3].eng = ENG_VA;
+        memcpy(UPATCH[3].name, "TEST    ", 9);
+        UPATCH[3].p[VA_XMOD] = 50;
+        UPATCH[3].p[VA_CUT] = 77;
+        CHECK(upatch_save() && store_data[LP_PATCH_SLOT][6] == 1 && upatch_load() && UPATCH[3].p[VA_XMOD] == 50,
+              "VA cross-mod: a patch bank saved now keeps it");
+        n = store_len[LP_PATCH_SLOT];
+        store_data[LP_PATCH_SLOT][6] = 0;
+        for (h = 2166136261u, i = 0; i < n - 4; i++)
+            h = (h ^ store_data[LP_PATCH_SLOT][i]) * 16777619u;
+        for (i = 0; i < 4; i++)
+            store_data[LP_PATCH_SLOT][n - 4 + i] = (uint8_t)(h >> (8 * i));
+        CHECK(upatch_load() && UPATCH[3].used && UPATCH[3].p[VA_XMOD] == 0 && UPATCH[3].p[VA_CUT] == 77,
+              "VA cross-mod: an older bank's NOISE goes, the rest stays");
+        memset(UPATCH, 0, sizeof UPATCH);
+        upatch_save();
     }
     printf("\n%s: %d failure(s), %.1f s of audio\n", fails ? "FAILED" : "PASSED", fails, (double)wav_frames / LP_SR);
     return fails ? 1 : 0;

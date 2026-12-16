@@ -8,7 +8,8 @@
  *
  * Format (little-endian), version 2:
  *   header (16): "LOUP", version, tracks (8), loops (tracks with a loop), bpm10 (2), close_q, countin, met_on,
- *                met_level, master, clock_src, 0
+ *                met_level, master, clock_src, flags (16 Dec: 1, the VA's knob 15 is CROSS MOD; 0 before: it was
+ *                NOISE, which a VA track drops on load, its recorded moves too; older firmware reads 1 as NOISE)
  *   effects (16, v2): size, tone, delay time, feedback, comp, bypass, note repeat on, its rate, the sidechain's
  *                source + 1 (0: before 10 Dec) and release, the chorus / flanger's type + 1 (0: before), rate,
  *                depth, feedback, 0 x 2
@@ -162,7 +163,7 @@ int session_save(int slot)
     w_u8(APP.met_level);
     w_u8(synth_fx(FXG_MASTER));
     w_u8(LP.clock_src);
-    w_u8(0);
+    w_u8(1);                                     /* (16 Dec) the flags: the VA's cross-mod */
     w_u8(synth_fx(FXG_SIZE));
     w_u8(synth_fx(FXG_TONE));
     w_u8(synth_fx(FXG_TIME));
@@ -285,13 +286,15 @@ int session_erase(int slot)
 static int parse(int slot, int apply)
 {
     uint8_t h[16], fx[16];
-    int i, k, ok, v, nact[LP_NTRK];
+    int i, k, ok, v, nact[LP_NTRK], vax;
+    uint8_t eng[LP_NTRK] = {0};
     if (!m_src && !loupe_store_open(slot, 0))
         return 0;
     s_begin();
     ok = r_get(h, 16) && h[0] == 'L' && h[1] == 'O' && h[2] == 'U' && h[3] == 'P' && h[4] >= 1 && h[4] <= 5
          && h[5] == LP_NTRK;
     v = ok ? h[4] : 0;
+    vax = ok && (h[15] & 1);                     /* (16 Dec) saved with the VA's cross-mod (else NOISE in its place) */
     if (ok && apply)
         looper_load_scenes(0);                   /* (no kept clips: the tracks' loops load into empty arrays) */
     if (ok && v >= 2)
@@ -345,6 +348,9 @@ static int parse(int slot, int apply)
         nact[i] = n;
         if (!ok || th[0] >= ENG_COUNT || len > LP_MAXLEN || n > LP_MAXEV)
             ok = 0;
+        eng[i] = th[0];
+        if (ok && th[0] == ENG_VA && !vax)       /* (an older song: its NOISE knob is the cross-mod's now, so it goes) */
+            prm[VA_XMOD] = 0;
         if (ok && apply) {
             synth_set_engine(i, th[0]);
             synth_load_preset(i, th[1]);
@@ -379,6 +385,8 @@ static int parse(int slot, int apply)
         for (k = 0; ok && k < n; k++) {
             uint8_t e[5];
             ok = r_get(e, 5);
+            if (eng[i] == ENG_VA && !vax && e[2] == EV_PARAM && e[3] == VA_XMOD)
+                e[4] = 0;                        /* (a recorded NOISE move: none of the cross-mod) */
             if (ok && apply)
                 looper_load_event(i, e[0] | e[1] << 8, e[2], e[3], e[4]);
         }
@@ -424,6 +432,8 @@ static int parse(int slot, int apply)
                     ok = r_get(e, 5);
                     tick = e[0] | e[1] << 8;
                     ok = ok && tick < len && e[2] <= EV_MOD;
+                    if (eng[i] == ENG_VA && !vax && e[2] == EV_PARAM && e[3] == VA_XMOD)
+                        e[4] = 0;
                     if (ok && apply)
                         looper_load_clip_event(i, s, k, tick, e[2], e[3], e[4]);
                 }
@@ -500,8 +510,9 @@ void session_info(int slot, slot_info_t *out)
 }
 
 /* ------------------------------------------------------- the user patch bank --- */
-/* "LUPB", version 1, UP_N, 0; a patch (44): used, engine, base preset, 0, the name (8, spaces after), its 32
- * parameters; the FNV-1a hash of everything before it (4) */
+/* "LUPB", version 1, UP_N, flags (16 Dec: 1, the VA's knob 15 is CROSS MOD; 0 before: NOISE, dropped on load), 0; a
+ * patch (44): used, engine, base preset, 0, the name (8, spaces after), its 32 parameters; the FNV-1a hash of
+ * everything before it (4) */
 upatch_t UPATCH[UP_N];
 
 int upatch_load(void)
@@ -527,6 +538,8 @@ int upatch_load(void)
         u->name[UP_NAME] = 0;
         for (k = 0; k < UP_NPARAM; k++)
             u->p[k] = (uint8_t)(r[12 + k] & 127);
+        if (u->eng == ENG_VA && !(h[6] & 1))
+            u->p[VA_XMOD] = 0;
     }
     if (ok) {
         uint32_t want = shash;
@@ -561,7 +574,7 @@ int upatch_check_mem(const uint8_t *b, int n)
 
 int upatch_save(void)
 {
-    uint8_t h[8] = {'L', 'U', 'P', 'B', 1, UP_N, 0, 0}, r[44], x[4];
+    uint8_t h[8] = {'L', 'U', 'P', 'B', 1, UP_N, 1, 0}, r[44], x[4];   /* (h[6]: the flags, the VA's cross-mod) */
     int i, k;
     if (!loupe_store_open(LP_PATCH_SLOT, 1))
         return 0;
