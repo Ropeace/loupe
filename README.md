@@ -203,36 +203,23 @@ and arpeggiator set up for it, and nothing recorded, so every part is yours to p
 - PAD BANK (to PLAY) turns the pads into the kit's 16 sounds (sound 1, the kick, bottom left)
 - reverb and delay sends are kept and act once the FX arrive (step 7)
 
-## VA synth (step 3; the new engine 16 Dec)
+## VA synth (step 3)
 
-Loupe's own two-oscillator synth, modelled since 16 Dec on an early-80s 8-voice analog polysynth (the Jupiter-8's
-architecture and character), built on Felucca-Engines' oscillators and filters. Four pages of 8 knobs:
+Loupe's own two-oscillator synth, built on Felucca-Engines' oscillators and filter. Four pages of 8 knobs:
 
 | Page | Knobs |
 | --- | --- |
 | MAIN | cutoff, resonance, filter envelope amount, drive, attack, decay, sustain, release |
-| OSC | OSC 1 wave (saw, square, triangle, sine), OSC 2 wave (the same, or noise), OSC 2 tune (-24..+24 st), detune, OSC 2 level, pulse width, cross-mod, hard sync |
-| FILTER | type (24 or 12 dB low-pass, band-pass, high-pass), key tracking, velocity, glide, filter attack, decay, sustain, release |
-| LFO | rate (0.05..30 Hz), depth, shape (sine, triangle, saw, square, S&H, or ENV: the filter envelope), target (pitch, OSC 2, filter, pulse width, amp), unison (off, 2X..4X), spread, voice mode (poly, mono, legato), volume |
+| OSC | OSC 1 wave, OSC 2 wave (saw, square, triangle, sine), OSC 2 tune (-24..+24 st), detune, OSC 2 level, pulse width, noise, hard sync |
+| FILTER | type (12 or 24 dB low-pass, band-pass, high-pass), key tracking, velocity, glide, filter attack, decay, sustain, release |
+| LFO | rate (0.05..30 Hz), depth, shape (sine, triangle, saw, square, S&H), target (pitch, OSC 2, filter, pulse width, amp), unison (off, 2X..4X), spread, voice mode (poly, mono, legato), volume |
 
-- the 24 dB low-pass is a 4-pole ladder: its resonance thins the bass (half of it given back) and near the top it
-  sings by itself; the 12 dB low-pass, band-pass and high-pass are the state-variable filter. A high-pass for the
-  whole track: LOW CUT on its FX page 2
-- cross-mod: OSC 2 bends OSC 1's pitch, for metallic and bell-like sounds; OSC 2 can stay silent in the mix and only
-  modulate (OSC 2 level 0)
-- drift: each voice is a little apart in tuning and cutoff and its pitch wanders slowly (about a cent), as analog
-  voices do; it is built in, there is no knob for it
-- ENV as the LFO's shape: the filter envelope moves the target instead of the LFO, each voice its own. To OSC 2
-  with hard sync it is the classic sync sweep, to pitch a pitch envelope, to pulse width envelope PWM
 - 8 voices a track; unison uses 2 to 4 of them a note, detuned and spread across the stereo field
 - mono and legato keep the keys held: letting go of a key goes back to the one still held; glide slides between notes
 - hard sync works with any OSC 2 wave and is band-limited; LFO > OSC 2 sweeps the synced timbre
 - the mod wheel brings in more of the LFO, pressure opens the filter
-- 24 presets: FAT BASS, SUB BASS, ACID, PLUCK BASS, WOBBLE, SAW LEAD, SYNC LEAD, HYPER LEAD, SOFT PAD, WARM PAD,
-  STRINGS, SOFT KEYS, PLUCK, GLASS, BRASS, CHORD STAB, and the new engine's SYNC SWEEP, XMOD BELL, XMOD BASS,
-  PWM STRINGS, RESO SWEEP, NOISE WIND, POLY SYNTH, PITCH PING (PATCH, then knob 1 or the arrows)
-- songs and user patches saved before 16 Dec load with the new engine; their NOISE knob (where CROSS MOD is now) is
-  set to 0. The old engine: build 64, kept as the `build-64` branch
+- 16 presets: FAT BASS, SUB BASS, ACID, PLUCK BASS, WOBBLE, SAW LEAD, SYNC LEAD, HYPER LEAD, SOFT PAD, WARM PAD,
+  STRINGS, SOFT KEYS, PLUCK, GLASS, BRASS, CHORD STAB (PATCH, then knob 1 or the arrows)
 
 ## DX7 keys (step 4)
 

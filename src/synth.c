@@ -366,7 +366,7 @@ int synth_nparams(int eng) { return eng == ENG_VA ? VA_COUNT : eng == ENG_KEYS ?
 
 /* INIT (5 Dec): the last preset of the VA's and the DX7 keys' tables (the sessions' preset numbers unchanged), listed
  * first on the PATCH page; -1 for a kit or a MIDI channel */
-int synth_init_preset(int eng) { return eng == ENG_VA ? VP_INIT : eng == ENG_KEYS ? synth_npresets(eng) - 1 : -1; }
+int synth_init_preset(int eng) { return eng == ENG_VA || eng == ENG_KEYS ? synth_npresets(eng) - 1 : -1; }
 
 /* a user patch (OP_UPATCH: audio context): its engine, the preset it was built on, then its parameters as saved */
 void synth_load_user(int p, int eng, int base, const uint8_t *prm, int slot)

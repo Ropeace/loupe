@@ -36,14 +36,14 @@ enum {
 /* the VA's parameters: page n's knob k is n * 8 + k (the screen's order: MAIN, OSC, FILTER, LFO) */
 enum {
     VA_CUT, VA_RES, VA_FENV, VA_DRIVE, VA_ATK, VA_DEC, VA_SUS, VA_REL,
-    VA_W1, VA_W2, VA_TUNE, VA_DETUNE, VA_MIX, VA_PW, VA_XMOD, VA_SYNC,   /* (VA_XMOD: NOISE before 16 Dec) */
+    VA_W1, VA_W2, VA_TUNE, VA_DETUNE, VA_MIX, VA_PW, VA_NOISE, VA_SYNC,
     VA_FTYPE, VA_KTRK, VA_VELF, VA_GLIDE, VA_FA, VA_FD, VA_FS, VA_FR,
     VA_LRATE, VA_LDEPTH, VA_LSHAPE, VA_LDEST, VA_UNISON, VA_SPREAD, VA_MODE, VA_VOL,
     VA_COUNT
 };
-enum { VW_SAW, VW_SQR, VW_TRI, VW_SIN, VW_NOISE, VW_COUNT };       /* VA_W1 (to VW_SIN), VA_W2 */
+enum { VW_SAW, VW_SQR, VW_TRI, VW_SIN, VW_COUNT };                 /* VA_W1, VA_W2 */
 enum { VF_LP12, VF_LP24, VF_BP, VF_HP, VF_COUNT };                 /* VA_FTYPE */
-enum { VL_SIN, VL_TRI, VL_SAW, VL_SQR, VL_SH, VL_ENV, VL_COUNT }; /* VA_LSHAPE (VL_ENV: the filter envelope) */
+enum { VL_SIN, VL_TRI, VL_SAW, VL_SQR, VL_SH, VL_COUNT };         /* VA_LSHAPE */
 enum { VD_PITCH, VD_OSC2, VD_FILTER, VD_PW, VD_AMP, VD_COUNT };    /* VA_LDEST */
 enum { VM_POLY, VM_MONO, VM_LEGATO, VM_COUNT };                    /* VA_MODE */
 #define VA_TUNE0 24              /* VA_TUNE: 0..48, OSC 2 from -24 to +24 semitones */
