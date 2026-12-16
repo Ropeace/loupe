@@ -146,6 +146,11 @@ and arpeggiator set up for it, and nothing recorded, so every part is yours to p
   mixolydian, harmonic minor, pentatonic, minor pentatonic, blues; a note outside it plays the nearest one inside,
   half way between two the lower; not on a kit). Velocity and the pedal are the keyboard's settings; the scale is the
   song's, saved with it
+- **velocity** (17 Dec): every sound but the organ (an organ's keys have none) is clearly softer played softly, on
+  one curve in decibels as the DX7's: 64 about 6-8 dB under the hardest, 30 about 13-16 (it was a straight line, ~3 dB
+  from 64 to 127). Each engine's VEL knob says how much (on the VA it moves the filter too, and the level always
+  follows some); the string machine's sounds have some now (they had none); a high-gain guitar (DISTORTION, LEAD,
+  METAL) stays as loud, as a real amp does, only its pick changes
 - **the sustain pedal** (the SMK-37's pedal jack, or CC 64 from a keyboard on MIDI in): a key let go while it is
   down sounds on until it comes up, and a loop records the note that long; a note struck again while held ends and
   sounds again; not on a kit. Either kind of pedal works: whatever it reads at power-up is "up" (don't hold it then;

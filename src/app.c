@@ -1974,7 +1974,7 @@ static void knob_turn(int k, int delta, int pick)
         } else if (k == 1 && pick) {
             push(OP_SONG, 2 + st, lp_clamp(LP.song.sc[st] + (pick > 0 ? 1 : -1), 0, LP_SONG_NONE), LP.song.bars[st]);
         } else if (k == 2) {
-            push(OP_SONG, 2 + st, LP.song.sc[st], lp_clamp(LP.song.bars[st] + delta, 1, 64));
+            push(OP_SONG, 2 + st, LP.song.sc[st], lp_clamp(LP.song.bars[st] + delta * APP.knob_speed, 1, 64));
         } else if (k == 3 && pick) {
             if (pick > 0 && !looper_song_len()) {
                 toast("NO STEPS YET: THE SCENE PADS WRITE THEM");
@@ -1997,7 +1997,7 @@ static void knob_turn(int k, int delta, int pick)
                 APP.vel_pads = (uint8_t)lp_clamp(APP.vel_pads + (pick > 0 ? 1 : -1), 0, VC_COUNT - 1);
                 settings_changed();
             } else if (k == 2) {
-                APP.vel_fixed = (uint8_t)lp_clamp(APP.vel_fixed + delta, 1, 127);
+                APP.vel_fixed = (uint8_t)lp_clamp(APP.vel_fixed + delta * APP.knob_speed, 1, 127);   /* (sped up as the others) */
                 settings_changed();
             } else if (k == 3 && pick) {
                 APP.pedal_on = pick > 0;

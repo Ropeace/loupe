@@ -126,6 +126,29 @@ static int32_t time_ms(int32_t x)            /* 0..127 -> 1 ms .. ~4 s */
 
 static uint32_t hz_inc(int32_t hz) { return (uint32_t)hz * 97391u; }   /* 2^32 / 44100 */
 
+/* (17 Dec) velocity to level, one curve for every engine: in decibels like the DX7's, so a light touch is clearly
+ * softer (a straight line from 0 to 1, as the engines had, leaves 64 .. 127 only ~3 dB apart). At amt 127 the gain
+ * is (v / 127)^1.5: 100 about -3 dB, 64 -9, 30 -19; a smaller amt scales the decibels (64: -4.5 dB at amt 64), 0
+ * none. VEL_L2: 1.5 log2(127 / v), Q12 */
+static const uint16_t VEL_L2[128] = {
+    42938, 42938, 36794, 33200, 30650, 28673, 27056, 25690, 24506, 23462, 22529, 21684,
+    20912, 20203, 19546, 18935, 18362, 17825, 17318, 16839, 16385, 15952, 15540, 15146,
+    14768, 14407, 14059, 13724, 13402, 13091, 12791, 12500, 12218, 11946, 11681, 11424,
+    11174, 10932, 10695, 10465, 10241, 10022, 9808, 9600, 9396, 9197, 9002, 8811,
+    8624, 8442, 8263, 8087, 7915, 7746, 7580, 7418, 7258, 7101, 6947, 6796,
+    6647, 6500, 6356, 6214, 6074, 5937, 5802, 5668, 5537, 5408, 5280, 5154,
+    5030, 4908, 4788, 4669, 4551, 4435, 4321, 4208, 4097, 3986, 3878, 3770,
+    3664, 3559, 3456, 3353, 3252, 3152, 3053, 2955, 2858, 2762, 2667, 2573,
+    2480, 2389, 2298, 2208, 2119, 2030, 1943, 1857, 1771, 1686, 1602, 1519,
+    1436, 1355, 1274, 1194, 1114, 1035, 957, 880, 803, 727, 652, 577,
+    503, 429, 356, 284, 212, 141, 70, 0,
+};
+static int32_t vel_gain(int vel, int amt)        /* Q15 (32768: as loud as 127) */
+{
+    uint32_t x = (uint32_t)VEL_L2[lp_clamp(vel, 0, 127)] * (uint32_t)lp_clamp(amt, 0, 127) / 127u;
+    return (int32_t)exp2_neg(x << 4);
+}
+
 #include "va.inc"
 #ifndef FELUCCA_CPU2
 #define FELUCCA_CPU2 1           /* fm6_core.c: its two buses on the caller's stack, each core its own (two parts may

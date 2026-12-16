@@ -124,6 +124,7 @@ typedef struct {
     uint8_t stage, fstage;       /* the amp and the filter envelope: 0 off, 1 attack, 2 decay / sustain, 3 release */
     uint8_t uni, nuni;           /* the voice's place in its unison group, the group's size */
     uint8_t skip;                /* sync just restarted OSC 2: its own edge at 0 is not there this sample */
+    uint16_t velg;               /* (17 Dec) the velocity's level, Q15 (vel_gain) */
     int32_t env, fenv;           /* Q24 */
     int32_t pitch, pcur;         /* the note, and where the glide is: 1/16 semitone << 8 */
     uint32_t ph1, ph2;
@@ -165,6 +166,7 @@ static void va_voice_on(int p, va_voice_t *v, int note, int vel, int32_t from, i
     int sounding = v->active && v->stage != 0;
     v->note = (uint8_t)note;
     v->vel = (uint8_t)vel;
+    v->velg = (uint16_t)vel_gain(vel, 80 + trk[p].p[VA_VELF] * 47 / 127);   /* (17 Dec) VEL 0: some, 127: all */
     v->gate = 1;
     v->pitch = note << 12;
     v->pcur = trk[p].p[VA_GLIDE] && from >= 0 ? from : v->pitch;
@@ -663,7 +665,7 @@ static void va_render(int p, int32_t *L, int32_t *R)
         tsvf_coef(&b.c2, cut, pp[VA_RES]);
         if (b.ft == VF_LP24)
             tsvf_coef_k(&b.c1, cut, 7578);       /* the first stage without resonance (Q 0.54) */
-        a = (a * (11500 + v->vel * 167)) >> 15;  /* velocity: 0.35 .. 1.0 */
+        a = (a * v->velg) >> 15;                 /* velocity (17 Dec: in decibels, vel_gain; was 0.35 .. 1.0 straight) */
         a = (a * UGAIN[(v->nuni - 1) & 3]) >> 15;
         a = (a * lamp) >> 15;
         b.a0 = v->amp;

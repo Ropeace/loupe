@@ -165,7 +165,7 @@ static void mallet_note(int p, int note, int vel, int on)
             v->ph[k] = noise32(&mp->nz) >> 2;    /* (the modes not in step: a softer start) */
     }
     vel = lp_clamp(vel, 1, 127);
-    amp = 16384 * ((127 - m[ML_VEL]) * 127 + m[ML_VEL] * vel) / (127 * 127);   /* the modes share 1.0 at most */
+    amp = (16384 * vel_gain(vel, m[ML_VEL])) >> 15;   /* the modes share 1.0 at most (17 Dec: velocity in decibels) */
     hard = lp_clamp(m[ML_HARD] + (vel - 64) * m[ML_VEL] / 127, 0, 127);
     h = 8192 + hard * 297;                       /* 0.25 .. 1.4: each upper mode that much more of the last */
     dec = xe_exp2q8((m[ML_DECAY] - 64) * 8);     /* 0.25x .. 4x */

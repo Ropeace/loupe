@@ -66,7 +66,8 @@ typedef struct {
     int32_t env;                 /* Q15 */
     int32_t ic1, ic2;            /* the filter */
     uint8_t stage, note, gate, live;   /* stage: 0 attack, 1 decay, 2 sustain, 3 release */
-    uint8_t vel, side, rsv[2];   /* side: the voice a little left (0) or right (1) */
+    uint8_t vel, side;           /* side: the voice a little left (0) or right (1) */
+    uint16_t velg;               /* (17 Dec) the velocity's level, Q15 (vel_gain) */
     uint32_t age;
 } wvoice_t;
 typedef struct {
@@ -117,6 +118,7 @@ static void wave_note(int p, int note, int vel, int on)
     }
     v->note = (uint8_t)note;
     v->vel = (uint8_t)lp_clamp(vel, 1, 127);
+    v->velg = (uint16_t)vel_gain(v->vel, 100);   /* (17 Dec) 64: about -7 dB, 30: -15 */
     v->gate = 1;
     v->live = 1;
     v->stage = 0;
@@ -234,9 +236,10 @@ static void wave_render(int p, int32_t *L, int32_t *R)
         ib = xe_pinc(p16 + m[WT_DTUN] / 16);
         is = ia >> 1;
         /* the filter: the knob, the envelope, the key (half) */
-        cut = (m[WT_CUT] << 8) + ((m[WT_FENV] - 64) * e1 >> 6) + ((v->note - 60) * 128);
+        cut = (m[WT_CUT] << 8) + ((m[WT_FENV] - 64) * e1 >> 6) + ((v->note - 60) * 128)
+            + (v->vel - 64) * 24;                /* (17 Dec) velocity: harder a little brighter (127: + half an octave) */
         wt_coef(&f, cut, 8192 - m[WT_RES] * 7600 / 127);
-        vg = 16384 + v->vel * 129;               /* velocity: 0.5 .. 1 */
+        vg = v->velg;                            /* velocity (17 Dec: vel_gain; was 0.5 .. 1 straight) */
         e0 = (e0 * (vg >> 1)) >> 14;
         e1 = (e1 * (vg >> 1)) >> 14;
         gl = v->side ? 2600 : 3100;              /* (a little apart; Q12) */

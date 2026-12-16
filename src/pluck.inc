@@ -204,7 +204,8 @@ static void pluck_note(int p, int note, int vel, int on)
     v->quiet = 0;
     /* the pluck: noise through a low-pass (BRIGHT and velocity), a comb for the position, into one period */
     br = lp_clamp(m[PL_BRIGHT] + (vel - 64) * m[PL_VEL] / 127, 0, 127);
-    amp = 14000 * ((127 - m[PL_VEL]) * 127 + m[PL_VEL] * vel) / (127 * 127);
+    amp = (14000 * vel_gain(vel, m[PL_VEL] * 3 / 2)) >> 15;   /* (17 Dec: in decibels, vel_gain; half as much again,
+                                                  * as a soft pluck's darker burst rings longer and makes up much of it) */
     len = (P >> 8) + 2;
     lp = 0;
     for (n = 0; n < len; n++) {

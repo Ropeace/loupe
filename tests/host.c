@@ -6117,6 +6117,44 @@ int main(int argc, char **argv)
         LP.song.on = 0;
         LP.countin = 1;
     }
+    {   /* (17 Dec) velocity: every engine but the organ clearly softer when played softly (it was ~3 dB from 64 to 127
+         * on most, a straight line; now in decibels as the DX7's) */
+        static const struct { int eng; const char *preset; double min64; } V[] = {
+            {ENG_VA, "FAT BASS", 5}, {ENG_VA, "SOFT PAD", 3.5}, {ENG_MALLET, "MARIMBA", 5}, {ENG_PLUCK, "NYLON GUITAR", 4},
+            {ENG_STRINGS, "SOLINA", 2.5}, {ENG_WAVE, "SUB BASS", 5}, {ENG_KEYS, "TINE EP", 5}, {ENG_ORGAN, "JAZZ", -1}};
+        int t = 5, i, k, pr, e0 = synth_engine(t), p0 = synth_preset(t);
+        fx_dry(1);
+        for (i = 0; i < (int)(sizeof V / sizeof V[0]); i++) {
+            double r[3];
+            static const int vel[3] = {30, 64, 127};
+            synth_set_engine(t, V[i].eng);
+            for (pr = 0; pr < synth_npresets(V[i].eng) && strcmp(synth_preset_name(V[i].eng, pr), V[i].preset); pr++)
+                ;
+            synth_load_preset(t, pr);
+            run_ms(100);
+            for (k = 0; k < 3; k++) {
+                long a;
+                synth_note(t, 60, vel[k], 1);
+                a = wav_frames;
+                run_ms(400);
+                r[k] = rms_in(a, wav_frames, 0) + rms_in(a, wav_frames, 1) + 1e-9;
+                synth_note(t, 60, 0, 0);
+                run_ms(1500);
+                synth_all_off(t);
+                run_ms(100);
+            }
+            {
+                double d64 = 20 * log10(r[2] / r[1]), d30 = 20 * log10(r[2] / r[0]);
+                char m[96];
+                snprintf(m, sizeof m, "velocity: %s %s 64 %.1f dB under 127, 30 %.1f dB", synth_engine_name(V[i].eng),
+                         V[i].preset, d64, d30);
+                CHECK(V[i].min64 < 0 ? fabs(d64) < 1 && fabs(d30) < 1 : d64 >= V[i].min64 && d30 >= d64 + 2, m);
+            }
+        }
+        synth_set_engine(t, e0);
+        synth_load_preset(t, p0);
+        fx_dry(0);
+    }
     printf("\n%s: %d failure(s), %.1f s of audio\n", fails ? "FAILED" : "PASSED", fails, (double)wav_frames / LP_SR);
     return fails ? 1 : 0;
 }

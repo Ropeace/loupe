@@ -39,17 +39,17 @@ static const ppage_t PAGES_STRINGS[2] = {
 
 /*                               VLN VLA CELL BRT ATK REL ENS VEL  ERAT PHAS PRAT PFB DTN WIDE TUNE VOL */
 static const xpreset_t STRINGS_PRESETS[] = {
-    {"SOLINA",        {100, 90, 0, 84, 34, 56, 112, 0,             64, 0, 30, 40, 18, 70, 24, 70}},
-    {"ENSEMBLE",      {50, 100, 90, 56, 56, 80, 127, 0,            36, 0, 30, 40, 26, 110, 24, 60}},
-    {"OXYGENE",       {100, 100, 30, 100, 46, 90, 120, 0,          64, 127, 16, 110, 20, 100, 24, 56}},
-    {"VIOLINS",       {127, 0, 0, 120, 18, 46, 64, 40,             80, 0, 30, 40, 10, 56, 24, 72}},
-    {"CELLOS",        {0, 30, 127, 34, 44, 64, 70, 30,             52, 0, 30, 40, 12, 36, 24, 78}},
-    {"SLOW STRINGS",  {80, 90, 50, 64, 118, 116, 116, 0,           56, 0, 30, 40, 22, 96, 24, 90}},
-    {"80S POP",       {100, 60, 30, 116, 0, 18, 96, 40,            72, 64, 90, 60, 10, 70, 24, 84}},
-    {"DARK PAD",      {0, 60, 110, 18, 96, 124, 127, 0,            44, 80, 8, 80, 34, 120, 24, 72}},
-    {"DRIFT",         {90, 90, 40, 76, 24, 60, 0, 0,               64, 0, 30, 40, 64, 64, 24, 50}},
-    {"OCTAVES",       {120, 0, 120, 92, 30, 60, 100, 0,            64, 0, 30, 40, 16, 80, 24, 62}},
-    {"VIBRATO",       {100, 80, 20, 80, 20, 50, 127, 0,            127, 0, 30, 40, 10, 64, 24, 66}},
+    {"SOLINA",        {100, 90, 0, 84, 34, 56, 112, 50,            64, 0, 30, 40, 18, 70, 24, 70}},
+    {"ENSEMBLE",      {50, 100, 90, 56, 56, 80, 127, 50,           36, 0, 30, 40, 26, 110, 24, 60}},
+    {"OXYGENE",       {100, 100, 30, 100, 46, 90, 120, 40,         64, 127, 16, 110, 20, 100, 24, 56}},
+    {"VIOLINS",       {127, 0, 0, 120, 18, 46, 64, 70,             80, 0, 30, 40, 10, 56, 24, 72}},
+    {"CELLOS",        {0, 30, 127, 34, 44, 64, 70, 60,             52, 0, 30, 40, 12, 36, 24, 78}},
+    {"SLOW STRINGS",  {80, 90, 50, 64, 118, 116, 116, 40,          56, 0, 30, 40, 22, 96, 24, 90}},
+    {"80S POP",       {100, 60, 30, 116, 0, 18, 96, 70,            72, 64, 90, 60, 10, 70, 24, 84}},
+    {"DARK PAD",      {0, 60, 110, 18, 96, 124, 127, 40,           44, 80, 8, 80, 34, 120, 24, 72}},
+    {"DRIFT",         {90, 90, 40, 76, 24, 60, 0, 50,              64, 0, 30, 40, 64, 64, 24, 50}},
+    {"OCTAVES",       {120, 0, 120, 92, 30, 60, 100, 50,           64, 0, 30, 40, 16, 80, 24, 62}},
+    {"VIBRATO",       {100, 80, 20, 80, 20, 50, 127, 60,           127, 0, 30, 40, 10, 64, 24, 66}},
 };
 #define STRINGS_NPRESET ((int)(sizeof STRINGS_PRESETS / sizeof STRINGS_PRESETS[0]))
 
@@ -59,6 +59,7 @@ typedef struct {
     int32_t env;                 /* Q15 */
     int16_t det;                 /* DETUNE: its offset (1/16 semitone, / 8) */
     uint8_t note, gate, live, vel;
+    uint16_t velg;               /* (17 Dec) the velocity's level, Q15 (vel_gain) */
     uint32_t age;
 } svoice_t;
 typedef struct {
@@ -122,6 +123,7 @@ static void strings_note(int p, int note, int vel, int on)
     }
     v->note = (uint8_t)note;
     v->vel = (uint8_t)lp_clamp(vel, 1, 127);
+    v->velg = (uint16_t)vel_gain(v->vel, trk[p].p[SM_VEL]);
     v->gate = 1;
     v->live = 1;
     v->age = ++voice_clock;
@@ -176,7 +178,7 @@ static void strings_render(int p, int32_t *L, int32_t *R)
         }
         v->env = e1;
         anyv = 1;
-        lv = 32767 - m[SM_VEL] * (127 - v->vel) * 2;   /* (velocity: as much as VEL says) */
+        lv = v->velg;                            /* (velocity: as much as VEL says; 17 Dec: in decibels, vel_gain) */
         e0 = (e0 * (lv >> 1)) >> 14;
         e1 = (e1 * (lv >> 1)) >> 14;
         i8 = xe_pinc(v->note * 16 + pt->bend16 + (m[SM_TUNE] - 24) * 16 + v->det / 8);
