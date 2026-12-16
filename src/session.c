@@ -485,6 +485,20 @@ int session_load(int slot)
     return parse(slot, 1);
 }
 
+/* (17 Dec) the most bytes session_save could write now: the header, the effects, each track with every event it
+ * keeps (the loop's and its kept clips') and its clips, the scenes and the hash */
+int session_size_bound(void)
+{
+    int i, s, n = 16 + 16 + 2 + 4;
+    for (i = 0; i < LP_NTRK; i++) {
+        n += 12 + SP_COUNT + 1 + 16 * 8 + 16 + 8 + 2 + 2;
+        n += 5 * (LP.t[i].nev + (LP_MAXEV - LP.sc[i].top));
+        for (s = 0; s < LP_SCENES; s++)
+            n += LP.sc[i].c[s].len ? 5 : 0;
+    }
+    return n;
+}
+
 void session_info(int slot, slot_info_t *out)
 {
     uint8_t h[16];

@@ -156,8 +156,13 @@ and arpeggiator set up for it, and nothing recorded, so every part is yours to p
   knobs (CC 74, 71, 73, 75, 72, 91, 93, 10 to start with), bend, pressure, mod and fader (CC 7) go out as MIDI, live
   and from the loop. **PARA twice** opens CC NUMBERS: each knob's CC number (1-119), set to whatever the other synth's
   firmware listens to; kept with the song and across channels, not recorded
+- **the last jam** (17 Dec): kept by itself whenever the loops are stopped, nothing records or sounds and nothing
+  was touched for 3 seconds (writing the flash silences the sound a moment, so never while the loops play), so a
+  crash or a pulled cable loses at most what was played since the last stop. SHIFT + GLOBE, knob 1 to **LAST JAM**,
+  pad 1 brings it back (over loops: press it again); after power-up the screen says when one is kept. It has the
+  16 KiB left after the patch bank (most jams; a bigger one is told once: save it to a slot)
 - **sessions** (SHIFT + GLOBE): 8 slots on the top pads; knob 1 picks SAVE, LOAD or DELETE (or SETUPS, see
-  [Song setups](#song-setups)); overwriting, loading over
+  [Song setups](#song-setups), or LAST JAM); overwriting, loading over
   loops and deleting want a second press. A session is everything: the loops, sounds, levels, mutes, quantize, swing,
   tempo and global settings (not the undo history; the clock source is a device setting). In the emulator they are kept in the
   browser; on the keyboard they go to flash

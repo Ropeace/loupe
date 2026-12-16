@@ -1628,6 +1628,37 @@ static void setups_rows(void)
     gfx_text_r(232, FOOT_Y + 2, &FONT_S, np > 1 ? "< > MORE" : "KNOB 1: ACTION", C_SOFT);
 }
 
+/* (17 Dec) the sessions page's LAST JAM: the jam kept by itself when the loops stopped; pad 1 brings it back */
+static void last_jam_rows(void)
+{
+    const slot_info_t *si = &APP.auto_info;
+    int y = ROW_Y0, pend = APP.sess_pending == 0;
+    char b[32], n[8];
+    header_bar("SESSIONS", "LAST JAM");
+    if (pend)
+        gfx_round(2, y, SCR_W - 4, ROW_H - 2, 4, C_SEL);
+    gfx_text(10, y + 3, &FONT_M, "1", si->used ? C_ACC : C_DIM);
+    if (si->used) {
+        fmt_int(b, si->bpm10 / 10);
+        scat(b, " BPM   ");
+        fmt_int(n, si->loops);
+        scat(b, n);
+        scat(b, si->loops == 1 ? " LOOP" : " LOOPS");
+        gfx_text(32, y + 3, &FONT_M, b, C_INK);
+    } else {
+        gfx_text(32, y + 3, &FONT_M, "NOTHING KEPT YET", C_DIM);
+    }
+    if (pend)
+        gfx_text_r(232, y + 5, &FONT_S, "LOAD?", C_ACC);
+    gfx_text(10, ROW_Y0 + ROW_H + 10, &FONT_S, "KEPT BY ITSELF WHEN THE LOOPS STOP", C_SOFT);
+    gfx_text(10, ROW_Y0 + ROW_H + 30, &FONT_S, "AND NOTHING PLAYS FOR 3 SECONDS.", C_SOFT);
+    gfx_text(10, ROW_Y0 + ROW_H + 50, &FONT_S, "SAVE IT TO A SLOT TO KEEP IT FOR GOOD.", C_SOFT);
+    gfx_fill(0, FOOT_Y, SCR_W, SCR_H - FOOT_Y, C_FOOT);
+    gfx_fill(0, FOOT_Y, SCR_W, 1, C_LINE);
+    gfx_text(8, FOOT_Y + 2, &FONT_S, "PAD 1 BRINGS IT BACK", C_SOFT);
+    gfx_text_r(232, FOOT_Y + 2, &FONT_S, "KNOB 1: ACTION", C_SOFT);
+}
+
 static void session_page(void)
 {
     static const char *const mode[3] = {"SAVE", "LOAD", "DELETE"};
@@ -1636,6 +1667,10 @@ static void session_page(void)
     int s;
     if (APP.sess_mode == SM_SETUPS) {
         setups_rows();
+        return;
+    }
+    if (APP.sess_mode == SM_LAST) {
+        last_jam_rows();
         return;
     }
     header_bar("SESSIONS", mode[APP.sess_mode]);

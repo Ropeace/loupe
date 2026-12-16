@@ -730,9 +730,11 @@ static void leds_poll(void)
 static uint32_t slot_base(int s)
 {
     return s == LP_SETTINGS_SLOT ? FL_DATA_LO : s == LP_PATCH_SLOT ? FL_DATA_LO + 0x1000u + 3u * SLOT_LEN
+           : s == LP_AUTO_SLOT ? FL_DATA_LO + 0x2000u + 3u * SLOT_LEN   /* (17 Dec) the last jam, after the patch bank */
            : s < 3 ? FL_DATA_LO + 0x1000u + (uint32_t)s * SLOT_LEN : FL_SMP_LO + (uint32_t)(s - 3) * SLOT_LEN;
 }
 _Static_assert(FL_DATA_LO + 0x1000u + 3u * SLOT_LEN + 0x1000u <= FL_DATA_HI, "the user patch bank inside Loupe's data area");
+_Static_assert(FL_DATA_LO + 0x2000u + 3u * SLOT_LEN + LP_AUTO_LEN <= FL_DATA_HI, "the last jam inside Loupe's data area");
 _Static_assert(FL_DATA_LO + 0x1000u + 3u * SLOT_LEN <= FL_DATA_HI, "sessions 0..2 inside Loupe's data area");
 _Static_assert(FL_SMP_LO + 5u * SLOT_LEN <= FL_SMP_HI, "sessions 3..7 inside USRFLASH");
 static struct {
@@ -744,13 +746,13 @@ static struct {
 int loupe_store_open(int slot, int write)
 {
     uint8_t m[4];
-    if (!flash_ok || slot < 0 || slot > LP_PATCH_SLOT)
+    if (!flash_ok || slot < 0 || slot > LP_AUTO_SLOT)
         return 0;
     sio.slot = (int8_t)slot;
     sio.write = (uint8_t)(write != 0);
     sio.ok = 1;
     sio.base = slot_base(slot);
-    sio.len = slot == LP_SETTINGS_SLOT || slot == LP_PATCH_SLOT ? 0x1000u : SLOT_LEN;
+    sio.len = slot == LP_SETTINGS_SLOT || slot == LP_PATCH_SLOT ? 0x1000u : slot == LP_AUTO_SLOT ? LP_AUTO_LEN : SLOT_LEN;
     sio.pos = sio.erased = 0;
     if (write)
         return 1;

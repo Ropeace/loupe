@@ -267,6 +267,8 @@ static void run(const cmd_t *c)
  * the state as each band is drawn; the knob that asked for a change marks the screen, but the change (an engine,
  * WAVE to EXTERNAL) is made here, later, often while that drawing is half done: the top stayed the old page */
 static volatile uint8_t ops_ran;
+static volatile uint8_t jam_touch;               /* (17 Dec) an op changed the jam (not a note, a wheel, the transport
+                                                  * starting or the metronome): the last jam is kept again at rest */
 
 void app_audio_block(void)
 {
@@ -274,6 +276,10 @@ void app_audio_block(void)
     if (t != h)
         ops_ran = 1;
     while (t != h) {
+        uint8_t o = q[t].op;
+        if (o != OP_NOTE && o != OP_PRESS && o != OP_BEND && o != OP_MOD && o != OP_PLAY && o != OP_MET && o != OP_CLICK
+            && o != OP_RT)
+            jam_touch = 1;
         run(&q[t]);
         t = (t + 1u) & (QN - 1u);
     }
@@ -678,6 +684,8 @@ void loupe_init(void)
         }
     }
     upatch_load();                               /* the user patch bank (none yet: all empty) */
+    session_info(LP_AUTO_SLOT, &APP.auto_info);  /* (17 Dec) the last jam kept, if any (told of after the start screen) */
+    APP.auto_told = !APP.auto_info.used || !APP.auto_info.loops;
     {
         int t;
         for (t = 0; t < LP_NTRK; t++)            /* the BASS track's bass (or a bass anywhere) an octave down */
@@ -862,6 +870,7 @@ void loupe_key(int index, int vel, int down)
                                                   * when OCT, the kit or the track moved while it was held */
     if (index < 0 || index >= LP_NKEYS || splash_input(SPL_KEY, index, down))
         return;
+    APP.input_at = APP.now;                      /* (17 Dec: the last jam waits for a rest) */
     if (down) {
         int n = key_note(index);
         held[index] = (uint8_t)(n + 1);
@@ -1064,6 +1073,7 @@ void loupe_pad(int i, int vel, int down)
 {
     if (i < 0 || i >= LP_NPADS || splash_input(SPL_PAD, i, down))
         return;
+    APP.input_at = APP.now;
     if (APP.page == PG_SESSION) {                /* the top pads pick the slot */
         if (down && i < 8)
             session_pad(i);
@@ -1154,6 +1164,7 @@ static void sessions_refresh(void)
     int s;
     for (s = 0; s < LP_SLOTS; s++)
         session_info(s, &APP.slots[s]);
+    session_info(LP_AUTO_SLOT, &APP.auto_info);
 }
 
 static void slot_toast(const char *a, int s, const char *b)
@@ -1197,6 +1208,20 @@ static void session_pad(int s)
     switch (APP.sess_mode) {
     case SM_SETUPS:
         setup_pad(s, again);
+        break;
+    case SM_LAST:                                /* (17 Dec) the last jam: pad 1 brings it back */
+        if (s != 0 || !APP.auto_info.used) {
+            toast(APP.auto_info.used ? "PAD 1 BRINGS IT BACK" : "NO JAM KEPT YET");
+        } else if (recording()) {
+            toast("STOP RECORDING FIRST");
+        } else if (any_loop() && !again) {
+            APP.sess_pending = 0;
+            toast("PRESS AGAIN: BRING BACK THE LAST JAM");
+        } else if (APP.load_slot < 0 && APP.load_setup < 0) {
+            APP.load_slot = LP_AUTO_SLOT;        /* loupe_control loads it once the audio is held */
+            susp_req = 1;
+            toast("LOADING...");
+        }
         break;
     case SM_SAVE:
         if (recording()) {
@@ -1475,6 +1500,7 @@ void loupe_button(int id, int down)
     int s = APP.shift, t = APP.sel;
     if (splash_input(SPL_BTN, id, down))
         return;
+    APP.input_at = APP.now;
     if (id == BTN_BT) {                          /* SHIFT: held, or tapped and then used within 3 s (one hand) */
         if (down) {
             APP.shift = APP.shift_held = 1;
@@ -1889,7 +1915,7 @@ static void knob_turn(int k, int delta, int pick)
     }
     case PG_SESSION:
         if (k == 0 && pick) {
-            APP.sess_mode = (uint8_t)lp_clamp(APP.sess_mode + (pick > 0 ? 1 : -1), SM_SAVE, SM_SETUPS);
+            APP.sess_mode = (uint8_t)lp_clamp(APP.sess_mode + (pick > 0 ? 1 : -1), SM_SAVE, SM_LAST);
             APP.sess_pending = -1;
         }
         break;
@@ -2006,12 +2032,14 @@ static int knob_ok(int k, int delta)
 
 void loupe_encoder(int k, int delta)             /* each step a choice too (the emulator's wheel, a MIDI knob) */
 {
+    APP.input_at = APP.now;
     if (knob_ok(k, delta))
         knob_turn(k, delta, delta);
 }
 
 void loupe_knob(int k, int steps)                /* the keyboard's own knobs: a choice a whole cycle */
 {
+    APP.input_at = APP.now;
     if (knob_ok(k, steps))
         knob_turn(k, steps, notch(k, steps));
 }
@@ -2119,6 +2147,51 @@ void loupe_midi_in(const uint8_t *m, int len)
     }
 }
 
+/* (17 Dec) the last jam, kept by itself (LP_AUTO_SLOT): when the jam changed, the loops are stopped, nothing records,
+ * nothing sounds and nothing was touched for 3 s (writing the flash silences the sound a moment: never while it
+ * plays), right after a stop or at most every 30 s. Only a jam with loops; one too big for the 16 KiB: told once */
+static int all_quiet(void)
+{
+    int t;
+    for (t = 0; t < LP_NTRK; t++)
+        if (synth_voices(t))
+            return 0;
+    return 1;
+}
+
+static void autosave(uint32_t now)
+{
+    if (LP.xport != XP_STOPPED) {
+        APP.was_playing = 1;
+        return;
+    }
+    if (APP.was_playing) {                       /* just stopped */
+        APP.was_playing = 0;
+        APP.stop_at = now;
+    }
+    if (!APP.auto_told && !APP.splash) {         /* after the start screen: tell of the last jam once */
+        APP.auto_told = 1;
+        toast("YOUR LAST JAM IS KEPT: SHIFT + GLOBE");
+    }
+    if (!jam_touch || recording() || APP.load_slot >= 0 || APP.load_setup >= 0 || susp_req
+        || now - APP.input_at < 3000u || now - APP.stop_at < 3000u
+        || (APP.auto_at && now - APP.auto_at < 30000u && (int32_t)(APP.stop_at - APP.auto_at) <= 0) || !all_quiet())
+        return;
+    jam_touch = 0;
+    if (!any_loop())
+        return;
+    if (session_size_bound() > LP_AUTO_LEN) {
+        if (!APP.auto_big)
+            toast("THIS JAM IS TOO BIG TO KEEP BY ITSELF: SAVE IT");
+        APP.auto_big = 1;
+        return;
+    }
+    APP.auto_big = 0;
+    APP.auto_at = now | 1u;
+    if (session_save(LP_AUTO_SLOT))
+        session_info(LP_AUTO_SLOT, &APP.auto_info);
+}
+
 /* ------------------------------------------------------------ periodic --- */
 void loupe_control(uint32_t now)
 {
@@ -2152,13 +2225,20 @@ void loupe_control(uint32_t now)
         lp_memset(APP.fader_pick, 0, sizeof APP.fader_pick);   /* the faders take over at the loaded levels */
         APP.load_slot = -1;
         susp_req = 0;
-        if (ok) {
+        if (ok && s == LP_AUTO_SLOT) {           /* (17 Dec) the last jam: saved in no slot */
+            APP.cur_slot = -1;
+            APP.page = PG_MAIN;
+            toast("THE LAST JAM IS BACK");
+        } else if (ok) {
             APP.cur_slot = (int8_t)s;
             APP.page = PG_MAIN;
             slot_toast("LOADED SLOT ", s, "");
+        } else if (s == LP_AUTO_SLOT) {
+            toast("THE LAST JAM CAN'T BE READ");
         } else {
             slot_toast("SLOT ", s, " CAN'T BE READ");
         }
+        jam_touch = 0;                           /* (as kept: nothing to keep again) */
     }
     if (APP.load_setup >= 0 && susp_ack) {       /* (16 Dec) a setup, the same way */
         const setup_t *su = &SETUPS[APP.load_setup];
@@ -2208,6 +2288,7 @@ void loupe_control(uint32_t now)
         settings_save(&st);
         APP.settings_at = 0;
     }
+    autosave(now);
     if (LP.scene_full) {                         /* a scene copy that didn't fit on a track */
         uint8_t f = LP.scene_full;
         char m[40];
@@ -2311,6 +2392,8 @@ uint32_t loupe_pad_rgb(int i)
             return 0;
         if (APP.sess_pending == i)
             return blink(150) ? 0xFFFFFF : 0x404040;
+        if (APP.sess_mode == SM_LAST)            /* (17 Dec) the last jam: pad 1 */
+            return i == 0 && APP.auto_info.used ? 0x30E070 : 0;
         if (APP.sess_mode == SM_SETUPS)          /* (16 Dec) the setups of this page */
             return APP.setup_page * 8 + i < NSETUPS ? 0x30E070 : 0;
         if (!APP.slots[i].used)

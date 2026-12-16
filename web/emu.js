@@ -489,7 +489,7 @@ $('start-btn').addEventListener('click', async () => {
     await ctx.audioWorklet.addModule(`worklet.js?v=${v}`);
     const wasm = await (await fetch(`loupe.wasm?v=${v}`)).arrayBuffer();
     const slots = [];
-    for (let i = 0; i < 10; i++) slots.push(loadSlot(i));   // (9: the user patch bank)
+    for (let i = 0; i < 11; i++) slots.push(loadSlot(i));   // (9: the user patch bank; 10: the last jam, 17 Dec)
     node = new AudioWorkletNode(ctx, 'loupe', { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { wasm, slots } });
     node.port.onmessage = (e) => {
       const m = e.data;

@@ -28,6 +28,8 @@
 #define LP_SLOTS 8               /* session save slots */
 #define LP_SETTINGS_SLOT 8       /* the platform's slot for the device settings */
 #define LP_PATCH_SLOT 9          /* the platform's slot for the user patch bank (one 4 KiB sector, 5 Dec) */
+#define LP_AUTO_SLOT 10          /* (17 Dec) the last jam, kept by itself when the loops stop: a session of at most */
+#define LP_AUTO_LEN 16384        /* LP_AUTO_LEN bytes (the 16 KiB left after the patch bank) */
 
 enum { LP_PORT_USB, LP_PORT_TRS, LP_PORT_BT };   /* MIDI ports */
 

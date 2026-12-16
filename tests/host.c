@@ -353,11 +353,12 @@ static uint32_t fnv(const uint8_t *p, int n, uint32_t h)
 }
 
 /* the platform's storage, in memory: 8 slots */
-static uint8_t store_data[LP_SLOTS + 2][LP_NTRK * 6000 + 4096];   /* + the device settings, the user patch bank */
-static int store_len[LP_SLOTS + 2], store_slot = -1, store_write, store_pos, store_fail;
+static uint8_t store_data[LP_SLOTS + 3][LP_NTRK * 6000 + 4096];   /* + the device settings, the user patch bank, the
+                                                                   * last jam (17 Dec; LP_AUTO_LEN as on the keyboard) */
+static int store_len[LP_SLOTS + 3], store_slot = -1, store_write, store_pos, store_fail;
 int loupe_store_open(int slot, int write)
 {
-    if (slot < 0 || slot > LP_PATCH_SLOT)
+    if (slot < 0 || slot > LP_AUTO_SLOT)
         return 0;
     store_slot = slot;
     store_write = write;
@@ -369,7 +370,7 @@ int loupe_store_io(uint8_t *buf, int n)
     if (store_slot < 0)
         return 0;
     if (store_write) {
-        if (store_fail || store_pos + n > (int)sizeof store_data[0])
+        if (store_fail || store_pos + n > (store_slot == LP_AUTO_SLOT ? LP_AUTO_LEN : (int)sizeof store_data[0]))
             return 0;
         memcpy(store_data[store_slot] + store_pos, buf, (size_t)n);
         store_pos += n;
@@ -5973,6 +5974,60 @@ int main(int argc, char **argv)
               "a loop records the note as long as the pedal held it");
         loupe_button(BTN_PLAY, 1); loupe_button(BTN_PLAY, 0);
         run_ms(100);
+    }
+    {   /* (17 Dec) the last jam, kept by itself: after a stop, with 3 s of rest; never while playing; brought back from
+         * the sessions page's LAST JAM (pad 1, a second press over loops) */
+        int t, nl = 0, n0, b0;
+        uint32_t h0;
+        for (t = 0; t < LP_NTRK; t++)
+            nl += looper_has_loop(&LP.t[t]);
+        CHECK(nl > 0 && LP.xport == XP_STOPPED, "last jam: a jam with loops, stopped");
+        store_len[LP_AUTO_SLOT] = 0;
+        btn(BTN_PLAY);                           /* play, change something, stop */
+        run_ms(500);
+        synth_set_param(2, VA_CUT, 77);
+        loupe_encoder(0, 1);                     /* (a knob: the jam changed) */
+        run_ms(5000);
+        CHECK(store_len[LP_AUTO_SLOT] == 0, "last jam: never kept while the loops play");
+        btn(BTN_PLAY);
+        run_ms(1500);
+        CHECK(store_len[LP_AUTO_SLOT] == 0, "last jam: not right after the stop (3 s of rest first)");
+        run_ms(3000);
+        session_info(LP_AUTO_SLOT, &APP.auto_info);
+        printf("   last jam: %d bytes kept (the bound said %d)\n", store_len[LP_AUTO_SLOT], session_size_bound());
+        CHECK(store_len[LP_AUTO_SLOT] > 0 && APP.auto_info.used && APP.auto_info.loops == nl,
+              "last jam: kept by itself after a stop and 3 s of rest");
+        CHECK(store_len[LP_AUTO_SLOT] <= session_size_bound() && session_size_bound() <= LP_AUTO_LEN,
+              "last jam: its size within the bound and the 16 KiB");
+        n0 = store_len[LP_AUTO_SLOT];
+        h0 = fnv(store_data[LP_AUTO_SLOT], n0, 2166136261u);
+        run_ms(40000);
+        CHECK(store_len[LP_AUTO_SLOT] == n0 && fnv(store_data[LP_AUTO_SLOT], n0, 2166136261u) == h0,
+              "last jam: nothing changed, nothing written again");
+        b0 = LP.bpm10;
+        for (t = 0; t < LP_NTRK; t++)            /* a new jam: everything cleared */
+            if (looper_has_loop(&LP.t[t])) {
+                APP.sel = (uint8_t)t;
+                shift_btn(BTN_SEQ);
+            }
+        run_ms(4000);
+        for (nl = 0, t = 0; t < LP_NTRK; t++)
+            nl += looper_has_loop(&LP.t[t]);
+        CHECK(nl == 0 && store_len[LP_AUTO_SLOT] == n0, "last jam: an empty jam doesn't replace it");
+        shift_btn(BTN_GLOBE);                    /* SHIFT + GLOBE, knob 1 to LAST JAM, pad 1 */
+        turn(0, 1, 6);
+        CHECK(APP.page == PG_SESSION && APP.sess_mode == SM_LAST, "last jam: knob 1's fifth action on the sessions page");
+        shot("58_last_jam");
+        loupe_pad(0, 100, 1); loupe_pad(0, 100, 0);
+        run_ms(100);
+        for (nl = 0, t = 0; t < LP_NTRK; t++)
+            nl += looper_has_loop(&LP.t[t]);
+        CHECK(nl == APP.auto_info.loops && LP.bpm10 == b0 && APP.cur_slot == -1 && APP.page == PG_MAIN
+              && !strcmp(APP.toast, "THE LAST JAM IS BACK"), "last jam: pad 1 brings it back");
+        APP.auto_told = 0;                       /* the word at power-up, after the start screen */
+        run_ms(20);
+        CHECK(!strcmp(APP.toast, "YOUR LAST JAM IS KEPT: SHIFT + GLOBE"), "last jam: told of after the start screen");
+        APP.sess_mode = SM_SAVE;
     }
     printf("\n%s: %d failure(s), %.1f s of audio\n", fails ? "FAILED" : "PASSED", fails, (double)wav_frames / LP_SR);
     return fails ? 1 : 0;

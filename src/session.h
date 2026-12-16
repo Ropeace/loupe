@@ -15,6 +15,7 @@ int session_save(int slot);                     /* 1 saved */
 int session_load(int slot);                     /* 1 loaded; 0: unreadable, nothing changed. Only with the audio
                                                  * held (app.c) */
 void session_info(int slot, slot_info_t *out);  /* reads the slot's header */
+int session_size_bound(void);                   /* (17 Dec) the most bytes session_save could write now */
 int session_erase(int slot);
 int session_check_mem(const uint8_t *b, int n);  /* (the Library) a session in memory: its length if whole, else 0 */
 int session_load_mem(const uint8_t *b, int n);   /* (16 Dec, the setups) a session in memory made the session, as
