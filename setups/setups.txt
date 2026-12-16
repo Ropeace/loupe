@@ -1,0 +1,15 @@
+# Loupe's built-in setups: songs ready to play, on the SESSIONS page (SHIFT + GLOBE, knob 1 to SETUPS).
+# A line a setup, in the order they show:  file | NAME ON THE KEYBOARD | KEY
+#   file  a Loupe song (.loupe) in this folder, as the Library page saves a slot (Save to computer)
+#   NAME  capitals, short enough for its row (tools/gen_setups.py says if it isn't)
+#   KEY   the song's key, as G MINOR or A MAJOR
+# Then: python3 tools/gen_setups.py (writes src/setups_data.h), and build.
+# These eight hold sounds, tempo, levels and effects for each song, and no notes: the parts are yours to play.
+take-on-me.loupe         | TAKE ON ME         | A MAJOR
+what-is-love.loupe       | WHAT IS LOVE       | G MINOR
+rhythm-is-a-dancer.loupe | RHYTHM IS A DANCER | A MINOR
+another-night.loupe      | ANOTHER NIGHT      | G MAJOR
+smalltown-boy.loupe      | SMALLTOWN BOY      | C MINOR
+coco-jambo.loupe         | COCO JAMBO         | C# MINOR
+lamour-toujours.loupe    | L'AMOUR TOUJOURS   | D MAJOR
+sweet-dreams.loupe       | SWEET DREAMS       | C MINOR

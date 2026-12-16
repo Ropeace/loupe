@@ -1001,6 +1001,157 @@ static int shaker_groove(void)    /* the shaker alone: 16ths at 100 BPM, forward
     return 0;
 }
 
+/* the built-in setups (16 Dec): each a session made here as the keyboard would make it (its tempo, a sound a track
+   with its level, sends, place, duck, octave, quantize and arp) and saved by session.c, written to setups/<file>; the
+   names and keys are setups/setups.txt's. tools: build/host --make-setups, then python3 tools/gen_setups.py */
+typedef struct {
+    int eng;
+    const char *pre;             /* the preset (a kit's name for a drum track) */
+    int lvl, rev, dly, pan, duck, oct;
+    int q, qs;                   /* quantize 1/16 at qs %, or off (q 0) */
+    int arp;                     /* 1: the arp on, up, 1/16, one octave */
+} su_trk_t;
+typedef struct {
+    const char *file;
+    int bpm10;
+    su_trk_t t[LP_NTRK];
+} su_spec_t;
+static const su_spec_t SU_SPECS[] = {
+    {"take-on-me.loupe", 1690, {
+        {ENG_DRUMS, "BASIC", 105, 10, 0, 64, 0, 0, 1, 100, 0},
+        {ENG_DRUMS, "PERC", 80, 20, 0, 44, 0, 0, 1, 100, 0},
+        {ENG_VA, "PLUCK BASS", 100, 0, 0, 64, 0, -1, 1, 90, 0},
+        {ENG_KEYS, "TINE EP", 85, 25, 0, 64, 0, 0, 1, 75, 0},
+        {ENG_STRINGS, "SOLINA", 80, 35, 0, 64, 0, 0, 0, 0, 0},
+        {ENG_VA, "SAW LEAD", 95, 25, 25, 64, 0, 0, 1, 60, 0},
+        {ENG_PLUCK, "12-STRING", 80, 20, 0, 84, 0, 0, 0, 0, 0},
+        {ENG_MALLET, "GLOCK", 70, 35, 20, 44, 0, 0, 0, 0, 0}}},
+    {"what-is-love.loupe", 1239, {
+        {ENG_DRUMS, "BASIC", 110, 8, 0, 64, 0, 0, 1, 100, 0},
+        {ENG_DRUMS, "80", 85, 15, 0, 54, 0, 0, 1, 100, 0},
+        {ENG_VA, "FAT BASS", 100, 0, 0, 64, 30, -1, 1, 90, 0},
+        {ENG_ORGAN, "BRIGHT", 85, 20, 0, 64, 0, 0, 1, 75, 0},
+        {ENG_STRINGS, "ENSEMBLE", 80, 35, 0, 64, 40, 0, 0, 0, 0},
+        {ENG_VA, "HYPER LEAD", 95, 25, 20, 64, 0, 0, 1, 60, 0},
+        {ENG_VA, "PLUCK", 80, 25, 30, 84, 0, 0, 0, 0, 1},
+        {ENG_WAVE, "CHOIR", 75, 40, 0, 44, 0, 0, 0, 0, 0}}},
+    {"rhythm-is-a-dancer.loupe", 1244, {
+        {ENG_DRUMS, "TIGHT", 110, 8, 0, 64, 0, 0, 1, 100, 0},
+        {ENG_DRUMS, "PERC", 80, 20, 0, 44, 0, 0, 1, 100, 0},
+        {ENG_VA, "SUB BASS", 105, 0, 0, 64, 30, -1, 1, 90, 0},
+        {ENG_VA, "CHORD STAB", 85, 25, 15, 64, 0, 0, 1, 75, 0},
+        {ENG_VA, "WARM PAD", 75, 35, 0, 64, 40, 0, 0, 0, 0},
+        {ENG_WAVE, "SYNC LEAD", 90, 20, 20, 64, 0, 0, 1, 60, 0},
+        {ENG_KEYS, "TINE EP", 80, 25, 0, 84, 0, 0, 1, 75, 0},
+        {ENG_WAVE, "VOX", 70, 35, 0, 44, 0, 0, 0, 0, 0}}},
+    {"another-night.loupe", 1260, {
+        {ENG_DRUMS, "BASIC", 110, 8, 0, 64, 0, 0, 1, 100, 0},
+        {ENG_DRUMS, "80", 85, 15, 0, 54, 0, 0, 1, 100, 0},
+        {ENG_VA, "PLUCK BASS", 100, 0, 0, 64, 25, -1, 1, 90, 0},
+        {ENG_KEYS, "STAGE EP", 85, 25, 0, 64, 0, 0, 1, 75, 0},
+        {ENG_STRINGS, "SOLINA", 75, 35, 0, 64, 40, 0, 0, 0, 0},
+        {ENG_VA, "HYPER LEAD", 95, 25, 20, 64, 0, 0, 1, 60, 0},
+        {ENG_VA, "PLUCK", 80, 25, 30, 84, 0, 0, 0, 0, 1},
+        {ENG_WAVE, "CHOIR", 75, 40, 0, 44, 0, 0, 0, 0, 0}}},
+    {"smalltown-boy.loupe", 1340, {
+        {ENG_DRUMS, "10", 110, 10, 0, 64, 0, 0, 1, 100, 0},
+        {ENG_DRUMS, "80", 80, 15, 0, 54, 0, 0, 1, 100, 0},
+        {ENG_VA, "FAT BASS", 100, 0, 0, 64, 0, -1, 1, 90, 0},
+        {ENG_KEYS, "TINE EP", 85, 25, 0, 64, 0, 0, 1, 75, 0},
+        {ENG_VA, "SOFT PAD", 75, 35, 0, 64, 0, 0, 0, 0, 0},
+        {ENG_VA, "SYNC LEAD", 90, 25, 20, 64, 0, 0, 1, 60, 0},
+        {ENG_WAVE, "PWM STRINGS", 75, 30, 0, 84, 0, 0, 0, 0, 0},
+        {ENG_STRINGS, "VIOLINS", 70, 35, 0, 44, 0, 0, 0, 0, 0}}},
+    {"coco-jambo.loupe", 1000, {
+        {ENG_DRUMS, "BASIC", 110, 8, 0, 64, 0, 0, 1, 100, 0},
+        {ENG_DRUMS, "PERC", 85, 20, 0, 44, 0, 0, 1, 100, 0},
+        {ENG_VA, "SUB BASS", 105, 0, 0, 64, 0, -1, 1, 90, 0},
+        {ENG_ORGAN, "PERCUSSIVE", 85, 20, 0, 64, 0, 0, 1, 80, 0},
+        {ENG_STRINGS, "ENSEMBLE", 70, 35, 0, 64, 0, 0, 0, 0, 0},
+        {ENG_VA, "SAW LEAD", 90, 25, 20, 64, 0, 0, 1, 60, 0},
+        {ENG_PLUCK, "MUTED", 80, 15, 0, 84, 0, 0, 1, 80, 0},
+        {ENG_MALLET, "STEEL PAN", 80, 30, 0, 44, 0, 0, 0, 0, 0}}},
+    {"lamour-toujours.loupe", 1350, {
+        {ENG_DRUMS, "BASIC", 110, 8, 0, 64, 0, 0, 1, 100, 0},
+        {ENG_DRUMS, "80", 85, 15, 0, 54, 0, 0, 1, 100, 0},
+        {ENG_VA, "PLUCK BASS", 100, 0, 0, 64, 30, -1, 1, 90, 0},
+        {ENG_KEYS, "STAGE EP", 80, 25, 0, 64, 0, 0, 1, 75, 0},
+        {ENG_VA, "WARM PAD", 75, 35, 0, 64, 45, 0, 0, 0, 0},
+        {ENG_VA, "HYPER LEAD", 95, 25, 25, 64, 0, 0, 1, 60, 0},
+        {ENG_WAVE, "DIGI HARP", 75, 30, 25, 84, 0, 0, 0, 0, 0},
+        {ENG_STRINGS, "VIOLINS", 70, 35, 0, 44, 0, 0, 0, 0, 0}}},
+    {"sweet-dreams.loupe", 1260, {
+        {ENG_DRUMS, "66", 110, 10, 0, 64, 0, 0, 1, 100, 0},
+        {ENG_DRUMS, "80", 80, 15, 0, 54, 0, 0, 1, 100, 0},
+        {ENG_VA, "ACID", 95, 0, 0, 64, 0, -1, 1, 90, 0},
+        {ENG_STRINGS, "80S POP", 80, 25, 0, 64, 0, 0, 1, 75, 0},
+        {ENG_STRINGS, "SOLINA", 75, 35, 0, 64, 0, 0, 0, 0, 0},
+        {ENG_VA, "SAW LEAD", 90, 25, 20, 64, 0, 0, 1, 60, 0},
+        {ENG_STRINGS, "CELLOS", 80, 30, 0, 84, 0, 0, 0, 0, 0},
+        {ENG_MALLET, "MARIMBA", 75, 30, 0, 44, 0, 0, 0, 0, 0}}},
+};
+
+static int preset_by_name(int eng, const char *name)
+{
+    int k;
+    for (k = 0; k < synth_npresets(eng); k++)
+        if (!strcmp(synth_preset_name(eng, k), name))
+            return k;
+    fprintf(stderr, "no preset %s on engine %s\n", name, synth_engine_name(eng));
+    exit(2);
+}
+
+/* a setup made the session (the generator's and the tests' way): tempo, then each track */
+static void setup_apply(const su_spec_t *sp)
+{
+    int t;
+    looper_set_tempo(sp->bpm10);
+    for (t = 0; t < LP_NTRK; t++) {
+        const su_trk_t *k = &sp->t[t];
+        synth_set_engine(t, k->eng);
+        synth_load_preset(t, preset_by_name(k->eng, k->pre));
+        synth_set_level(t, k->lvl);
+        synth_set_param(t, FX_REV, k->rev);
+        if (k->eng != ENG_DRUMS)
+            synth_set_param(t, FX_DLY, k->dly);
+        synth_set_param(t, FX_PAN, k->pan);
+        synth_set_param(t, FX_DUCK, k->duck);
+        APP.oct[t] = (int8_t)k->oct;
+        looper_set_quant(t, k->q, QG_16, k->q ? k->qs : 100);
+        looper_set_swing(t, 0);
+        arp_set(t, AS_MODE, AM_UP);
+        arp_set(t, AS_RATE, AR_16);
+        arp_set(t, AS_OCT, 1);
+        arp_set(t, AS_ON, k->arp);
+    }
+    run_ms(50);
+}
+
+static int make_setups(void)
+{
+    char path[128];
+    size_t i;
+    if (system("mkdir -p setups") != 0)
+        return 2;
+    for (i = 0; i < sizeof SU_SPECS / sizeof SU_SPECS[0]; i++) {
+        FILE *f;
+        loupe_init();
+        run_ms(50);
+        setup_apply(&SU_SPECS[i]);
+        if (!session_save(0)) {
+            fprintf(stderr, "%s: not saved\n", SU_SPECS[i].file);
+            return 2;
+        }
+        snprintf(path, sizeof path, "setups/%s", SU_SPECS[i].file);
+        f = fopen(path, "wb");
+        if (!f || fwrite(store_data[0], 1, (size_t)store_len[0], f) != (size_t)store_len[0])
+            return 2;
+        fclose(f);
+        printf("%s: %d bytes, %.1f BPM\n", path, store_len[0], SU_SPECS[i].bpm10 / 10.0);
+    }
+    return 0;
+}
+
 /* the presets side by side (16 Dec): each of an engine's presets plays the same notes dry (no sends), one file a preset,
    build/presets/<engine>_<nn>.wav, to measure how they differ (tools: build/host --presets <engine number>):
    C4 held 1.6 s, C2 and C6 held 0.9 s, a C major 7 chord held 1.4 s, each with a second to ring out */
@@ -1061,6 +1212,8 @@ int main(int argc, char **argv)
         return engine_demo(atoi(argv[2]));
     if (argc > 2 && !strcmp(argv[1], "--presets"))
         return preset_lab(atoi(argv[2]));
+    if (argc > 1 && !strcmp(argv[1], "--make-setups"))
+        return make_setups();
     if (system("mkdir -p build/shots") != 0)
         return 2;
     loupe_init();
@@ -5561,6 +5714,84 @@ int main(int argc, char **argv)
         (void)okall;
         synth_set_engine(2, e0);
 #undef KROW
+    }
+    {   /* (16 Dec) the setups: SHIFT + GLOBE, knob 1 to SETUPS; a pad loads its setup (its tempo and sounds, no loops,
+         * saved nowhere), the key in the toast; over loops a second press; a damaged one changes nothing */
+        int i, t, ok = 1, nl;
+        char msg[200];
+        CHECK(NSETUPS == (int)(sizeof SU_SPECS / sizeof SU_SPECS[0]), "setups: the eight built in");
+        for (i = 0; i < NSETUPS; i++)
+            ok &= session_check_mem(SETUPS[i].data, SETUPS[i].len) == SETUPS[i].len;
+        CHECK(ok, "setups: each a whole session");
+        loupe_init();
+        run_ms(50);
+        APP.page = PG_MAIN;
+        shift_btn(BTN_GLOBE);
+        run_ms(10);
+        turn(0, 1, 3);
+        run_ms(10);
+        CHECK(APP.page == PG_SESSION && APP.sess_mode == SM_SETUPS, "setups: SHIFT + GLOBE, knob 1 to SETUPS");
+        shot("55_setups_page");
+        grab();
+        for (i = 0, nl = 0; i < 8; i++)
+            nl += count_in(32, 22 + i * 24 + 4, 140, 22 + i * 24 + 18, is_white) > 20;
+        CHECK(nl == 8, "setups: eight rows, a name each");
+        for (i = 0; i < NSETUPS; i++) {
+            const su_spec_t *sp = &SU_SPECS[i];
+            int bad = 0;
+            if (APP.page != PG_SESSION) {
+                shift_btn(BTN_GLOBE);
+                run_ms(10);
+            }
+            APP.sess_mode = SM_SETUPS;
+            loupe_pad(i, 100, 1); loupe_pad(i, 100, 0);
+            run_ms(60);
+            for (t = 0; t < LP_NTRK; t++)
+                bad += synth_engine(t) != sp->t[t].eng || strcmp(synth_preset_name(sp->t[t].eng, synth_preset(t)), sp->t[t].pre)
+                       || synth_level(t) != sp->t[t].lvl || looper_has_loop(&LP.t[t]) || APP.oct[t] != sp->t[t].oct
+                       || ARP.s[t].on != sp->t[t].arp;
+            snprintf(msg, sizeof msg, "setups: %s loads (%.1f BPM, its sounds, no loops, saved nowhere; \"%s\")",
+                     SETUPS[i].name, LP.bpm10 / 10.0, APP.toast);
+            CHECK(!bad && LP.bpm10 == SETUPS[i].bpm10 && APP.cur_slot == -1 && APP.page == PG_MAIN
+                  && strstr(APP.toast, SETUPS[i].key) && strstr(APP.toast, SETUPS[i].name), msg);
+        }
+        loupe_pad(1, 100, 1); loupe_pad(1, 100, 0);   /* a loop on track 1: select it (from track 2), arm it, a hit,
+                                                       * close it */
+        loupe_pad(0, 100, 1); loupe_pad(0, 100, 0);
+        run_ms(350);
+        loupe_pad(0, 100, 1); loupe_pad(0, 100, 0);
+        for (t = 0; t < 600 && LP.t[0].state != TS_REC; t++)
+            run_ms(10);
+        loupe_key(0, 110, 1); run_ms(40); loupe_key(0, 110, 0);
+        loupe_button(BTN_REC, 1); loupe_button(BTN_REC, 0);   /* close: at the end of the bar */
+        for (t = 0; t < 600 && LP.t[0].state != TS_PLAY; t++)
+            run_ms(10);
+        nl = 0;
+        for (t = 0; t < LP_NTRK; t++)
+            nl += looper_has_loop(&LP.t[t]);
+        shift_btn(BTN_GLOBE);
+        run_ms(10);
+        APP.sess_mode = SM_SETUPS;
+        loupe_pad(2, 100, 1); loupe_pad(2, 100, 0);
+        run_ms(60);
+        CHECK(nl > 0 && APP.sess_pending == 2 && LP.bpm10 != SETUPS[2].bpm10 && strstr(APP.toast, "PRESS AGAIN"),
+              "setups: over loops, the first press asks");
+        loupe_pad(2, 100, 1); loupe_pad(2, 100, 0);
+        run_ms(60);
+        nl = 0;
+        for (t = 0; t < LP_NTRK; t++)
+            nl += looper_has_loop(&LP.t[t]);
+        CHECK(LP.bpm10 == SETUPS[2].bpm10 && nl == 0, "setups: the second press loads it");
+        {   /* a damaged setup: refused whole, nothing changed */
+            static uint8_t bad[4096];
+            int b0 = LP.bpm10;
+            memcpy(bad, SETUPS[0].data, SETUPS[0].len);
+            bad[40] ^= 0x5A;
+            CHECK(!session_load_mem(bad, SETUPS[0].len) && LP.bpm10 == b0 && synth_engine(2) == SU_SPECS[2].t[2].eng,
+                  "setups: a damaged one is refused, nothing changes");
+        }
+        APP.sess_mode = SM_SAVE;
+        APP.page = PG_MAIN;
     }
     printf("\n%s: %d failure(s), %.1f s of audio\n", fails ? "FAILED" : "PASSED", fails, (double)wav_frames / LP_SR);
     return fails ? 1 : 0;

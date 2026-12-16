@@ -453,6 +453,24 @@ int session_check_mem(const uint8_t *b, int n)
     return ok ? used : 0;
 }
 
+int session_load_mem(const uint8_t *b, int n)
+{
+    int ok, i;
+    m_src = b;
+    m_len = n;
+    m_pos = 0;
+    ok = parse(-1, 0);                           /* whole and readable before anything changes */
+    if (ok) {
+        looper_stop(0);
+        for (i = 0; i < LP_NTRK; i++)
+            synth_all_off(i);
+        m_pos = 0;
+        ok = parse(-1, 1);
+    }
+    m_src = 0;
+    return ok;
+}
+
 int session_load(int slot)
 {
     int i;

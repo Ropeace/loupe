@@ -1541,12 +1541,65 @@ static void arp_page(void)
 
 /* ----------------------------------------------------------------- draw --- */
 /* -------------------------------------------------------------- sessions --- */
+/* (16 Dec) the sessions page's SETUPS: a row a setup (this page of eight), its name, tempo and key; a pad loads it */
+static void setups_rows(void)
+{
+    char b[32], n[8];
+    int s, np = (NSETUPS + 7) / 8;
+    b[0] = 0;
+    scat(b, "SETUPS");
+    if (np > 1) {
+        scat(b, " ");
+        fmt_int(n, APP.setup_page + 1);
+        scat(b, n);
+        scat(b, "/");
+        fmt_int(n, np);
+        scat(b, n);
+    }
+    header_bar("SESSIONS", b);
+    for (s = 0; s < 8; s++) {
+        int k = APP.setup_page * 8 + s, y = ROW_Y0 + s * ROW_H, pend = APP.sess_pending == s;
+        if (k >= NSETUPS)
+            break;
+        if (pend)
+            gfx_round(2, y, SCR_W - 4, ROW_H - 2, 4, C_SEL);
+        fmt_int(n, s + 1);
+        gfx_text(10, y + 3, &FONT_M, n, C_ACC);
+        b[0] = 0;
+        scat(b, SETUPS[k].name);
+        {   /* (a name too long for the row: cut, the tempo and key kept) */
+            int e = 0;
+            while (b[e])
+                e++;
+            while (e > 1 && gfx_text_w(&FONT_M, b) > 232 - 32 - 66)
+                b[--e] = 0;
+        }
+        gfx_text(32, y + 3, &FONT_M, b, C_INK);
+        if (pend) {
+            gfx_text_r(232, y + 5, &FONT_S, "LOAD?", C_ACC);
+        } else {
+            fmt_int(b, (SETUPS[k].bpm10 + 5) / 10);   /* (123.9 shows as 124) */
+            scat(b, " BPM  ");
+            scat(b, SETUPS[k].key_short);
+            gfx_text_r(232, y + 5, &FONT_S, b, C_SOFT);
+        }
+    }
+    gfx_fill(0, FOOT_Y, SCR_W, SCR_H - FOOT_Y, C_FOOT);
+    gfx_fill(0, FOOT_Y, SCR_W, 1, C_LINE);
+    gfx_text(8, FOOT_Y + 2, &FONT_S, "PAD 1-8 LOADS A SETUP", C_SOFT);
+    gfx_text_r(232, FOOT_Y + 2, &FONT_S, np > 1 ? "< > MORE" : "KNOB 1: ACTION", C_SOFT);
+}
+
 static void session_page(void)
 {
     static const char *const mode[3] = {"SAVE", "LOAD", "DELETE"};
     static const char *const hint[3] = {"PAD 1-8 SAVES THERE", "PAD 1-8 LOADS IT", "PAD 1-8 DELETES IT"};
     char b[32], n[8];
     int s;
+    if (APP.sess_mode == SM_SETUPS) {
+        setups_rows();
+        return;
+    }
     header_bar("SESSIONS", mode[APP.sess_mode]);
     for (s = 0; s < LP_SLOTS; s++) {
         const slot_info_t *si = &APP.slots[s];

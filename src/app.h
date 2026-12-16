@@ -9,7 +9,7 @@
 
 enum { PG_MAIN, PG_SOUND, PG_LOOP, PG_GLOBAL, PG_PATCH, PG_FX, PG_SESSION, PG_ARP, PG_CPU, PG_SAVEAS };   /* PG_CPU: SHIFT + FADER BANK;
                                                                                         * PG_SAVEAS: SHIFT + PATCH */
-enum { SM_SAVE, SM_LOAD, SM_DELETE };           /* the sessions page's action */
+enum { SM_SAVE, SM_LOAD, SM_DELETE, SM_SETUPS };   /* the sessions page's action (SETUPS: 16 Dec) */
 
 typedef struct {
     uint8_t sel;                 /* selected track */
@@ -59,6 +59,8 @@ typedef struct {
     int8_t sess_pending;         /* the slot waiting for its second press (-1 none), until sess_until */
     uint32_t sess_until;
     int8_t load_slot;            /* the slot to load once the audio is held (-1 none) */
+    int8_t load_setup;           /* (16 Dec) the setup to load once the audio is held (-1 none) */
+    uint8_t setup_page;          /* the sessions page's SETUPS: which eight (< >) */
     int8_t cur_slot;             /* the slot last saved or loaded (-1 none) */
     slot_info_t slots[LP_SLOTS];
     uint8_t theme;               /* the accent colour (THEME_*), a device setting */
@@ -108,5 +110,17 @@ int app_recording(void);                         /* (the Library, remote.c) a tr
 void app_slot_written(int s);                    /* a slot (or the patch bank: -1) written from the computer */
 int app_request_load(int s);                     /* load a slot as the SESSION page does; 0 if it can't now */
 int app_patch_list(int t, int16_t *L, int *at);   /* the PATCH page's list (app.c), the track's place in it */        /* a TRS MIDI IN to follow (not the SMK-37: its jack is MIDI OUT) */
+
+/* (16 Dec) the setups: songs ready to play, built in (setups/, tools/gen_setups.py -> src/setups_data.h): a session
+ * each (tempo, sounds, levels, effects; their loops, if any), its name and key, loaded from the sessions page */
+typedef struct {
+    const char *name;            /* "WHAT IS LOVE" */
+    const char *key;             /* "G MINOR" */
+    const char *key_short;       /* "Gm" */
+    const uint8_t *data;         /* the session (a slot's bytes, as the Library saves them) */
+    uint16_t len, bpm10;
+} setup_t;
+extern const setup_t SETUPS[];
+extern const int NSETUPS;
 
 #endif

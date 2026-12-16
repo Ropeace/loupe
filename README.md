@@ -77,6 +77,22 @@ Like Ableton's: each track has a loop for each of 8 scenes (a verse, a chorus, a
 - a track's loops in all its scenes share its 1024 events; a track's undo history ends where it changes scene; the
   song saves every scene (format 3: older firmware won't load such a song)
 
+## Song setups
+
+Ready-made starting points for live looping a song: the sounds on the 8 tracks, the tempo, levels, effects, quantize
+and arpeggiator set up for it, and nothing recorded, so every part is yours to play.
+
+- **SHIFT + GLOBE**, knob 1 to **SETUPS**: the list, with each setup's tempo and key. A top pad loads that setup (over
+  loops: press it again). It takes the place of the song in memory; the 8 saved slots stay as they are (SAVE keeps
+  the setup, or what you made with it, in one of them). The screen then says the key to play in
+- the first eight: TAKE ON ME (169 BPM, A major), WHAT IS LOVE (124, G minor), RHYTHM IS A DANCER (124, A minor),
+  ANOTHER NIGHT (126, G major), SMALLTOWN BOY (134, C minor), COCO JAMBO (100, C# minor), L'AMOUR TOUJOURS (135,
+  D major), SWEET DREAMS (126, C minor)
+- **making one**: set it up on the keyboard or in the emulator and save it in a slot; save that slot as a .loupe file
+  with the Library; put the file in [setups/](setups/) with a line in `setups/setups.txt` (`file | NAME | KEY`: the
+  name in capitals, short enough for its row); run `python3 tools/gen_setups.py` (it checks each file and writes
+  `src/setups_data.h`) and build. More than 8: < and > page through them
+
 ## Effects, arpeggiator and more (step 7)
 
 - **FX pages** (FX; FX again or the arrows for the next page, FX after the last closes them):
@@ -128,7 +144,8 @@ Like Ableton's: each track has a loop for each of 8 scenes (a verse, a chorus, a
   knobs (CC 74, 71, 73, 75, 72, 91, 93, 10 to start with), bend, pressure, mod and fader (CC 7) go out as MIDI, live
   and from the loop. **PARA twice** opens CC NUMBERS: each knob's CC number (1-119), set to whatever the other synth's
   firmware listens to; kept with the song and across channels, not recorded
-- **sessions** (SHIFT + GLOBE): 8 slots on the top pads; knob 1 picks SAVE, LOAD or DELETE; overwriting, loading over
+- **sessions** (SHIFT + GLOBE): 8 slots on the top pads; knob 1 picks SAVE, LOAD or DELETE (or SETUPS, see
+  [Song setups](#song-setups)); overwriting, loading over
   loops and deleting want a second press. A session is everything: the loops, sounds, levels, mutes, quantize, swing,
   tempo and global settings (not the undo history; the clock source is a device setting). In the emulator they are kept in the
   browser; on the keyboard they go to flash

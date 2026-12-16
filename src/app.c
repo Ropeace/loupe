@@ -8,6 +8,7 @@
 #include "synth.h"
 #include "arp.h"
 #include "gfx.h"
+#include "setups_data.h"                 /* (16 Dec) SETUPS[], NSETUPS: the built-in setups */
 
 app_t APP;
 
@@ -676,7 +677,7 @@ void loupe_init(void)
     }
     APP.dirty = 1;
     APP.sel = 0;
-    APP.sess_pending = APP.load_slot = APP.cur_slot = -1;
+    APP.sess_pending = APP.load_slot = APP.cur_slot = APP.load_setup = -1;
     APP.hold_trk = -1;
     susp_req = susp_ack = 0;
 }
@@ -1079,6 +1080,27 @@ static void slot_toast(const char *a, int s, const char *b)
     toast(t);
 }
 
+/* (16 Dec) SETUPS: a top pad loads the setup in its row (of this page of eight), as LOAD loads a slot */
+static void setup_pad(int s, int again)
+{
+    int n = APP.setup_page * 8 + s;
+    char t[40];
+    if (n >= NSETUPS) {
+        toast("NO SETUP THERE");
+    } else if (recording()) {
+        toast("STOP RECORDING FIRST");
+    } else if (any_loop() && !again) {
+        APP.sess_pending = (int8_t)s;
+        scopy(t, "PRESS AGAIN: LOAD ", sizeof t);
+        cat(t, SETUPS[n].name, sizeof t);
+        toast(t);
+    } else if (APP.load_slot < 0 && APP.load_setup < 0) {
+        APP.load_setup = (int8_t)n;              /* loupe_control loads it once the audio is held */
+        susp_req = 1;
+        toast("LOADING...");
+    }
+}
+
 /* a top pad on the sessions page: save to, load or delete its slot; overwriting, loading over loops and deleting
  * want a second press within 3 s */
 static void session_pad(int s)
@@ -1087,6 +1109,9 @@ static void session_pad(int s)
     int again = APP.sess_pending == s && (int32_t)(APP.now - APP.sess_until) < 0;
     APP.sess_pending = -1;
     switch (APP.sess_mode) {
+    case SM_SETUPS:
+        setup_pad(s, again);
+        break;
     case SM_SAVE:
         if (recording()) {
             toast("STOP RECORDING FIRST");
@@ -1542,6 +1567,12 @@ void loupe_button(int id, int down)
             patch_step(t, d, 1);
         } else if (APP.page == PG_SAVEAS) {      /* the user slot */
             APP.sa_slot = (int8_t)((APP.sa_slot + UP_N + d) % UP_N);
+        } else if (APP.page == PG_SESSION) {     /* SETUPS: the next or previous eight */
+            int np = (NSETUPS + 7) / 8;
+            if (APP.sess_mode == SM_SETUPS && np > 1) {
+                APP.setup_page = (uint8_t)((APP.setup_page + np + d) % np);
+                APP.sess_pending = -1;
+            }
         } else {
             select_track((APP.sel + LP_NTRK + d) % LP_NTRK);
         }
@@ -1768,7 +1799,7 @@ static void knob_turn(int k, int delta, int pick)
     }
     case PG_SESSION:
         if (k == 0 && pick) {
-            APP.sess_mode = (uint8_t)lp_clamp(APP.sess_mode + (pick > 0 ? 1 : -1), SM_SAVE, SM_DELETE);
+            APP.sess_mode = (uint8_t)lp_clamp(APP.sess_mode + (pick > 0 ? 1 : -1), SM_SAVE, SM_SETUPS);
             APP.sess_pending = -1;
         }
         break;
@@ -2012,6 +2043,29 @@ void loupe_control(uint32_t now)
             slot_toast("SLOT ", s, " CAN'T BE READ");
         }
     }
+    if (APP.load_setup >= 0 && susp_ack) {       /* (16 Dec) a setup, the same way */
+        const setup_t *su = &SETUPS[APP.load_setup];
+        int ok, i;
+        char t[40];
+        q_tail = q_head;
+        ok = session_load_mem(su->data, su->len);
+        lp_memset(APP.fader_pick, 0, sizeof APP.fader_pick);
+        APP.load_setup = -1;
+        susp_req = 0;
+        if (ok) {
+            for (i = 0; i < LP_NTRK; i++)        /* (a setup made on a keyboard: its user patches are that keyboard's) */
+                synth_set_user(i, 0);
+            APP.cur_slot = -1;                   /* (saved nowhere yet: SAVE asks for a slot) */
+            APP.page = PG_MAIN;
+            scopy(t, su->name, sizeof t);
+            cat(t, ": KEY OF ", sizeof t);
+            cat(t, su->key, sizeof t);
+            toast(t);
+        } else {
+            toast("THE SETUP CAN'T BE READ");
+        }
+        APP.dirty = 1;
+    }
     if (APP.sess_pending >= 0 && (int32_t)(now - APP.sess_until) >= 0) {
         APP.sess_pending = -1;
         APP.dirty = 1;
@@ -2136,6 +2190,8 @@ uint32_t loupe_pad_rgb(int i)
             return 0;
         if (APP.sess_pending == i)
             return blink(150) ? 0xFFFFFF : 0x404040;
+        if (APP.sess_mode == SM_SETUPS)          /* (16 Dec) the setups of this page */
+            return APP.setup_page * 8 + i < NSETUPS ? 0x30E070 : 0;
         if (!APP.slots[i].used)
             return 0x101010;
         return scale_rgb(APP.sess_mode == SM_DELETE ? 0xFF3030 : APP.sess_mode == SM_LOAD ? 0x40C0FF : 0xFFC820,
@@ -2243,7 +2299,7 @@ void app_slot_written(int s)
 int app_request_load(int s)
 {
     slot_info_t si;
-    if (s < 0 || s >= LP_SLOTS || recording() || APP.load_slot >= 0)
+    if (s < 0 || s >= LP_SLOTS || recording() || APP.load_slot >= 0 || APP.load_setup >= 0)
         return 0;
     session_info(s, &si);
     if (!si.used)
