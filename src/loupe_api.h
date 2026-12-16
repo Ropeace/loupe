@@ -35,6 +35,9 @@ void loupe_knob(int index, int steps);                /* the SMK's knobs: half c
                                                        * a list moves one a whole cycle turned the same way (2) */
 void loupe_fader(int index, int value);               /* fader 0..3: 0..127 */
 void loupe_wheel(int which, int value);               /* 0: pitch bend 0..16383 (8192 centre), 1: modulation 0..127 */
+void loupe_pedal(int down);                           /* (17 Dec) the sustain pedal: 1 down, 0 up */
+int loupe_pedal_relearn(void);                        /* 1 once after the GLOBE page turned the pedal on: the platform
+                                                       * takes the pedal's rest (up) again */
 void loupe_midi_in(const uint8_t *msg, int len);      /* a complete short MIDI message from outside */
 void loupe_midi_rt(int port, int byte);               /* a MIDI real-time byte (clock F8, start FA, continue FB,
                                                        * stop FC) as it arrives; port LP_PORT_* (loupe.h) */

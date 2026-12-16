@@ -41,6 +41,7 @@ typedef struct {
     uint8_t theme, met_auto, clock_src;   /* (met_auto: unused since 4 Dec, written 0) */
     uint8_t master;              /* the master volume 0..127 (SHIFT + knob 1); 0xFF: none saved yet */
     uint8_t usb_click;           /* the metronome on USB audio too (0: older files) */
+    uint8_t vel_keys, vel_pads, vel_fixed, pedal_on;   /* (17 Dec; older files: NORMAL, NORMAL, 100, on) */
 } settings_t;
 int settings_load(settings_t *out);             /* 1 read (else out is untouched) */
 int settings_save(const settings_t *in);

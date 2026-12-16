@@ -11,7 +11,7 @@
  *                met_level, master, clock_src, 0
  *   effects (16, v2): size, tone, delay time, feedback, comp, bypass, note repeat on, its rate, the sidechain's
  *                source + 1 (0: before 10 Dec) and release, the chorus / flanger's type + 1 (0: before), rate,
- *                depth, feedback, 0 x 2
+ *                depth, feedback, the scale the keys keep to + 1 and its root (17 Dec; 0 x 2 before: none)
  *   a track (12 + 32 + 129 [+ 16] + 2 + 5 x events): engine, preset, level, muted, q_on, q_grid, q_str, swing,
  *                replace, len (2), the user patch it came from (1 + its slot, 0 none; 0 before 5 Dec); its 32 parameters; the drum sound edited and the 16 x 8 drum sound
  *                parameters; (v2) reverb send, delay send, transpose + 64, arp on, mode, rate, octaves, gate, latch,
@@ -177,8 +177,8 @@ int session_save(int slot)
     w_u8(synth_fx(FXG_MRATE));
     w_u8(synth_fx(FXG_MDEPTH));
     w_u8(synth_fx(FXG_MFDBK));
-    for (k = 0; k < 2; k++)
-        w_u8(0);
+    w_u8(1 + APP.scale);                         /* (17 Dec: the scale the keys keep to + 1, its root; 0: before) */
+    w_u8(APP.sroot);
     for (i = 0; i < LP_NTRK; i++) {
         const track_lp_t *t = &LP.t[i];
         int loop = has_loop(t), n = 0;
@@ -308,6 +308,7 @@ static int parse(int slot, int apply)
         APP.met_level = (uint8_t)(h[12] & 127);
         synth_set_click_level(APP.met_level);
         (void)h[13];                             /* (the master volume when saved: the keyboard's own now, settings) */
+        APP.scale = SC_OFF;                      /* (a song from before 17 Dec: no scale) */
         if (v >= 2) {
             synth_set_fx(FXG_SIZE, fx[0]);
             synth_set_fx(FXG_TONE, fx[1]);
@@ -322,6 +323,8 @@ static int parse(int slot, int apply)
             synth_set_fx(FXG_MRATE, fx[10] ? fx[11] : 40);
             synth_set_fx(FXG_MDEPTH, fx[10] ? fx[12] : 64);
             synth_set_fx(FXG_MFDBK, fx[10] ? fx[13] : 0);
+            APP.scale = (uint8_t)(fx[14] && fx[14] <= SC_COUNT ? fx[14] - 1 : SC_OFF);   /* (17 Dec) */
+            APP.sroot = (uint8_t)(fx[15] % 12);
         } else {                                 /* (step 6's: no effects yet) */
             synth_set_fx(FXG_BYPASS, 0);
             arp_repeat(0, ARP.rep_rate);
@@ -593,7 +596,8 @@ int upatch_save(void)
 
 /* ---------------------------------------------------------- device settings --- */
 /* "LSET", version 1, theme, met_auto, clock_src, the master volume + 1 (0: none, older files), the metronome on USB
- * audio (12 Dec; 0 in older files: off), 0 x 6, a checksum (the sum of the 15 bytes before it) */
+ * audio (12 Dec; 0 in older files: off), (17 Dec; 0 in older files: the defaults) the keys' and the pads' velocity
+ * curve + 1, the fixed velocity, the sustain pedal + 1, 0 x 2, a checksum (the sum of the 15 bytes before it) */
 int settings_load(settings_t *out)
 {
     uint8_t b[16];
@@ -615,6 +619,10 @@ int settings_load(settings_t *out)
     out->clock_src = (uint8_t)(b[7] <= CLK_TRS ? b[7] : CLK_INT);
     out->master = b[8] ? (uint8_t)((b[8] - 1) & 127) : 0xFF;
     out->usb_click = (uint8_t)(b[9] != 0);
+    out->vel_keys = (uint8_t)(b[10] && b[10] <= VC_COUNT ? b[10] - 1 : VC_NORMAL);
+    out->vel_pads = (uint8_t)(b[11] && b[11] <= VC_COUNT ? b[11] - 1 : VC_NORMAL);
+    out->vel_fixed = (uint8_t)(b[12] ? lp_clamp(b[12], 1, 127) : 100);
+    out->pedal_on = (uint8_t)(b[13] ? b[13] - 1 != 0 : 1);
     return 1;
 }
 
@@ -627,6 +635,10 @@ int settings_save(const settings_t *in)
     b[7] = in->clock_src;
     b[8] = in->master <= 127 ? (uint8_t)(in->master + 1) : 0;
     b[9] = in->usb_click;
+    b[10] = (uint8_t)(in->vel_keys + 1);
+    b[11] = (uint8_t)(in->vel_pads + 1);
+    b[12] = in->vel_fixed;
+    b[13] = (uint8_t)(in->pedal_on + 1);
     for (k = 0; k < 15; k++)
         sum += b[k];
     b[15] = (uint8_t)sum;

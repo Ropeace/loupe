@@ -656,6 +656,10 @@ void loupe_init(void)
     synth_init();
     arp_init();
     APP.met_level = 90;
+    APP.vel_keys = APP.vel_pads = VC_NORMAL;     /* (17 Dec; the device settings below may change them) */
+    APP.vel_fixed = 100;
+    APP.pedal_on = 1;
+    APP.scale = SC_OFF;
     APP.pop_frac = -1;
     APP.copy_pending = -1;
     {                                            /* the device's settings (theme, clock, master volume) */
@@ -667,6 +671,10 @@ void loupe_init(void)
                 synth_set_fx(FXG_MASTER, st.master);
             APP.usb_click = st.usb_click;
             synth_set_usb_click(st.usb_click);
+            APP.vel_keys = st.vel_keys;
+            APP.vel_pads = st.vel_pads;
+            APP.vel_fixed = st.vel_fixed;
+            APP.pedal_on = st.pedal_on;
         }
     }
     upatch_load();                               /* the user patch bank (none yet: all empty) */
@@ -714,8 +722,47 @@ static int drum_vel(int t, int pc, int layout, int vel)   /* a shaker stroke's k
     return k == PK_SHAKE_HARD ? (vel < 75 ? 75 : vel) : k == PK_SHAKE_SOFT ? (vel > 74 ? 74 : vel) : vel;
 }
 
+/* (17 Dec) the velocity curves of the keys and the pads (GLOBE page 2): NORMAL as played, SOFT louder for a lighter
+ * touch, HARD the reverse (half of a square law: the middle 64 plays 48, or 80), FIXED always the same */
+static int vel_curve(int curve, int v)
+{
+    int r;
+    v = lp_clamp(v, 1, 127);
+    switch (curve) {
+    case VC_SOFT:
+        r = 127 - v;
+        return lp_clamp(127 - (r * r / 127 + r) / 2, 1, 127);
+    case VC_HARD:
+        return lp_clamp((v * v / 127 + v) / 2, 1, 127);
+    case VC_FIXED:
+        return lp_clamp(APP.vel_fixed, 1, 127);
+    default:
+        return v;
+    }
+}
+
+/* (17 Dec) the scale the keys keep to (GLOBE page 2; the song's): a note outside it plays the nearest one inside
+ * (half way between two: the lower). Bit i: i semitones above the root */
+static const uint16_t SCALE_MASK[SC_COUNT] = {0xFFF, 0xAB5, 0x5AD, 0x6AD, 0x6B5, 0x9AD, 0x295, 0x4A9, 0x4E9};
+static int scale_note(int t, int n)
+{
+    int d;
+    uint32_t m;
+    if (APP.scale == SC_OFF || APP.scale >= SC_COUNT || synth_engine(t) == ENG_DRUMS)
+        return n;
+    m = SCALE_MASK[APP.scale];
+    for (d = 0; d < 7; d++) {                    /* the nearest, the lower first */
+        if (m >> ((n - d - APP.sroot + 120) % 12) & 1u)
+            return lp_clamp(n - d, 0, 127);
+        if (m >> ((n + d - APP.sroot + 120) % 12) & 1u)
+            return lp_clamp(n + d, 0, 127);
+    }
+    return n;
+}
+
 static int key_vel(int index, int vel)
 {
+    vel = vel_curve(APP.vel_keys, vel);
     return synth_engine(APP.sel) == ENG_DRUMS ? drum_vel(APP.sel, index % 12, index / 12 + APP.oct[APP.sel], vel) : vel;
 }
 
@@ -723,11 +770,23 @@ static int key_note(int index)
 {
     if (synth_engine(APP.sel) == ENG_DRUMS)
         return drum_key(APP.sel, index % 12, index / 12 + APP.oct[APP.sel]);
-    return lp_clamp(LP_KEY_LOW + APP.oct[APP.sel] * 12 + index, 0, 127);
+    return scale_note(APP.sel, lp_clamp(LP_KEY_LOW + APP.oct[APP.sel] * 12 + index, 0, 127));
 }
+
+/* (17 Dec) a note the sustain pedal holds: its key let go while the pedal was down; its track + 1 (0 none). It ends
+ * when the pedal comes up, or before the same note sounds again. A loop records the note as long as the pedal held it */
+static uint8_t sus_note[128];
 
 static void play_note(int note, int vel, int down)
 {
+    if (down && sus_note[note]) {                /* held by the pedal: ended, then struck again */
+        push(OP_NOTE, sus_note[note] - 1, note, 0);
+        sus_note[note] = 0;
+    }
+    if (!down && APP.pedal && synth_engine(key_track[note]) != ENG_DRUMS) {
+        sus_note[note] = (uint8_t)(key_track[note] + 1);
+        return;
+    }
     if (down) {
         key_track[note] = APP.sel;
         push(OP_NOTE, APP.sel, note, lp_clamp(vel, 1, 127));
@@ -738,6 +797,33 @@ static void play_note(int note, int vel, int down)
     } else {
         push(OP_NOTE, key_track[note], note, 0);
     }
+}
+
+static uint8_t pedal_relearn;
+
+int loupe_pedal_relearn(void)
+{
+    int r = pedal_relearn;
+    pedal_relearn = 0;
+    return r;
+}
+
+/* (17 Dec) the sustain pedal (the keyboard's jack, or CC 64 from MIDI in) */
+void loupe_pedal(int down)
+{
+    int n;
+    down = down && APP.pedal_on;
+    if (down == APP.pedal)
+        return;
+    APP.pedal = (uint8_t)down;
+    if (!down)
+        for (n = 0; n < 128; n++)
+            if (sus_note[n]) {
+                push(OP_NOTE, sus_note[n] - 1, n, 0);
+                sus_note[n] = 0;
+            }
+    if (APP.page == PG_GLOBAL)
+        APP.dirty = 1;
 }
 
 void loupe_splash(void)
@@ -995,8 +1081,8 @@ void loupe_pad(int i, int vel, int down)
     if (APP.padmode == PM_PLAY) {                /* play mode: the pads play the selected track; as on drum pads,
                                                   * the bottom row first (sound 1, the kick, bottom left) */
         int n = i < 8 ? i + 8 : i - 8;
-        int note = synth_engine(APP.sel) == ENG_DRUMS ? 36 + n : LP_KEY_LOW + APP.oct[APP.sel] * 12 + n;
-        play_note(note, vel, down);
+        int note = synth_engine(APP.sel) == ENG_DRUMS ? 36 + n : scale_note(APP.sel, LP_KEY_LOW + APP.oct[APP.sel] * 12 + n);
+        play_note(note, down ? vel_curve(APP.vel_pads, vel) : 0, down);
         return;
     }
     if (i < 8) {                                 /* top row: select; the selected track's pad records */
@@ -1506,8 +1592,12 @@ void loupe_button(int id, int down)
             APP.sess_pending = -1;
             if (APP.page == PG_SESSION)
                 sessions_refresh();
+        } else if (APP.page == PG_GLOBAL && !APP.gpage) {   /* (17 Dec) GLOBE again: its second page */
+            APP.gpage = 1;
+            APP.dirty = 1;
         } else {
             toggle_page(PG_GLOBAL);
+            APP.gpage = 0;
         }
         break;
     case BTN_ARP:
@@ -1811,6 +1901,31 @@ static void knob_turn(int k, int delta, int pick)
         }
         return;
     case PG_GLOBAL:
+        if (APP.gpage) {                         /* (17 Dec) page 2: velocity, the pedal, the scale */
+            if (k == 0 && pick) {
+                APP.vel_keys = (uint8_t)lp_clamp(APP.vel_keys + (pick > 0 ? 1 : -1), 0, VC_COUNT - 1);
+                settings_changed();
+            } else if (k == 1 && pick) {
+                APP.vel_pads = (uint8_t)lp_clamp(APP.vel_pads + (pick > 0 ? 1 : -1), 0, VC_COUNT - 1);
+                settings_changed();
+            } else if (k == 2) {
+                APP.vel_fixed = (uint8_t)lp_clamp(APP.vel_fixed + delta, 1, 127);
+                settings_changed();
+            } else if (k == 3 && pick) {
+                APP.pedal_on = pick > 0;
+                if (!APP.pedal_on)
+                    loupe_pedal(0);
+                else
+                    pedal_relearn = 1;           /* (its rest taken again: a pedal plugged in since power-up) */
+                toast(APP.pedal_on ? "SUSTAIN PEDAL: ON" : "SUSTAIN PEDAL: OFF");
+                settings_changed();
+            } else if (k == 4 && pick) {
+                APP.scale = (uint8_t)lp_clamp(APP.scale + (pick > 0 ? 1 : -1), 0, SC_COUNT - 1);
+            } else if (k == 5 && pick) {
+                APP.sroot = (uint8_t)((APP.sroot + 12 + (pick > 0 ? 1 : -1)) % 12);
+            }
+            break;
+        }
         if (k == 0 && looper_following()) {
             toast("THE TEMPO FOLLOWS THE CLOCK");
         } else if (k == 0) {
@@ -1947,7 +2062,7 @@ static int ext_note(int note)
 {
     if (synth_engine(APP.sel) == ENG_DRUMS)
         return drum_key(APP.sel, note % 12, note / 12 + 1);
-    return note;
+    return scale_note(APP.sel, note);
 }
 
 void loupe_midi_rt(int port, int byte)
@@ -1993,6 +2108,8 @@ void loupe_midi_in(const uint8_t *m, int len)
     case 0xB0:
         if (len >= 3 && m[1] == 1)
             loupe_wheel(1, m[2] & 127);
+        else if (len >= 3 && m[1] == 64)        /* (17 Dec) a sustain pedal on the other keyboard */
+            loupe_pedal(m[2] >= 64);
         break;
     case 0xD0:
         push(OP_PRESS, APP.sel, m[1] & 127, 0);
@@ -2084,6 +2201,10 @@ void loupe_control(uint32_t now)
         st.clock_src = LP.clock_src;
         st.master = (uint8_t)synth_fx(FXG_MASTER);
         st.usb_click = APP.usb_click;
+        st.vel_keys = APP.vel_keys;
+        st.vel_pads = APP.vel_pads;
+        st.vel_fixed = APP.vel_fixed;
+        st.pedal_on = APP.pedal_on;
         settings_save(&st);
         APP.settings_at = 0;
     }

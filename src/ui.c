@@ -1106,7 +1106,7 @@ static void global_page(void)
         scat(right, APP.load ? " USB" : "USB ");
         scat(right, u);
     }
-    header_bar("GLOBAL", right);
+    header_bar("GLOBAL 1/2", right);
 
     /* 1 + 8: the tempo, its beats and its tenths, each underlined while its knob is in hand */
     on = k == 0 || k == 7;
@@ -1153,6 +1153,44 @@ static void global_page(void)
             gfx_frame(x - 2, y + GL_MID - 9, 13, 18, 1, on ? C_INK : C_SOFT);
         gfx_fill(x, y + GL_MID - 7, 9, 14, rgb565(THEME_RGB[i]));
     }
+}
+
+/* (17 Dec) the GLOBE page's second page (GLOBE again): the keys' and the pads' velocity, the sustain pedal, the
+ * scale the keys keep to and its key */
+static void global_page2(void)
+{
+    static const char *const curves[VC_COUNT] = {"SOFT", "NORM", "HARD", "FIX"};
+    static const char *const scales[SC_COUNT] = {"OFF", "MAJOR", "MINOR", "DORIAN", "MIXOLYDIAN", "HARMONIC MINOR",
+                                                 "PENTATONIC", "MINOR PENTA", "BLUES"};
+    static const char *const roots[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+    int k = APP.last_knob < 8 ? APP.last_knob : 0, y, on, fixed = APP.vel_keys == VC_FIXED || APP.vel_pads == VC_FIXED;
+    char b[12];
+    gl_y0 = 25;
+    gl_rh = 30;
+    gl_n = 7;
+    header_bar("GLOBAL 2/2", APP.pedal ? "PEDAL DOWN" : "LOUPE");
+    y = gl_row(0, 0, "KEYS VELOCITY", k == 0);
+    gl_choice(y, curves, VC_COUNT, APP.vel_keys, k == 0);
+    y = gl_row(1, 1, "PADS VELOCITY", k == 1);
+    gl_choice(y, curves, VC_COUNT, APP.vel_pads, k == 1);
+    on = k == 2;
+    y = gl_row(2, 2, "FIXED VELOCITY", on);
+    fmt_int(b, APP.vel_fixed);
+    gl_tab(232, y + GL_MID - 8, &FONT_S, b, on ? C_ACC : fixed ? C_INK : C_MUTED);
+    gl_slider(y, APP.vel_fixed * 256 / 127, 0, on, !fixed);
+    on = k == 3;
+    y = gl_row(3, 3, "SUSTAIN PEDAL", on);
+    if (APP.pedal)                               /* (it is down now: a check of the pedal's polarity) */
+        gfx_text_r(160, y + GL_MID - 8, &FONT_S, "DOWN", C_ACC);
+    gl_switch(y, APP.pedal_on, on);
+    on = k == 4;
+    y = gl_row(4, 4, "SCALE", on);
+    gfx_text_r(232, y + GL_MID - 8, &FONT_S, scales[APP.scale % SC_COUNT], on ? C_ACC : C_INK);
+    on = k == 5;
+    y = gl_row(5, 5, "KEY", on);
+    gl_tab(232, y + GL_MID - 8, &FONT_M, roots[APP.sroot % 12], on ? C_ACC : APP.scale ? C_INK : C_MUTED);
+    y = gl_row(6, -1, "", 0);
+    gfx_text(10, y + GL_MID - 8, &FONT_S, APP.scale ? "THE SONG KEEPS ITS SCALE" : "TAP TEMPO: SHIFT + CHORD", C_SOFT);
 }
 
 /* a slider: a 72-pixel track at x 126, filled to frac/256 (from its middle when centred) */
@@ -2577,7 +2615,7 @@ void ui_draw(void)
     switch (APP.page) {
     case PG_SOUND: sound_page(); break;
     case PG_LOOP: loop_page(); break;
-    case PG_GLOBAL: global_page(); break;
+    case PG_GLOBAL: if (APP.gpage) global_page2(); else global_page(); break;
     case PG_PATCH: patch_page(); break;
     case PG_SAVEAS: saveas_page(); break;
     case PG_FX: fx_page(); break;

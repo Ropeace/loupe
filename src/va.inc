@@ -442,6 +442,21 @@ static __attribute__((noinline)) void va_osc_pass(uint32_t w, uint32_t *php, uin
     *php = ph;
 }
 
+/* (17 Dec) the band-pass and the high-pass over a block, out of the fast RAM: they run from the flash (called through
+ * a pointer, which the build's hot-code search doesn't follow), as do sync and the sample after it (va_voice_slow).
+ * The keyboard's fast RAM is full; these are the VA's rarely used paths */
+static __attribute__((noinline)) void va_tap_block(const tsvf_t *c, int32_t fk, int32_t *s, int32_t *ic1, int32_t *ic2,
+                                                   uint32_t ft)
+{
+    const tsvf_t c2 = *c;
+    int32_t a = *ic1, z = *ic2, i;
+    for (i = 0; i < LP_BLOCK; i++)
+        s[i] = soft_knee(va_tap(&c2, fk, s[i] >> 1, &a, &z, ft == VF_BP ? 1u : 2u), 16000) * 2;
+    *ic1 = a;
+    *ic2 = z;
+}
+static void (*volatile va_tap_fn)(const tsvf_t *, int32_t, int32_t *, int32_t *, int32_t *, uint32_t) = va_tap_block;
+
 static __attribute__((noinline)) void va_voice_fast(va_voice_t *v, const va_blk_t *b, int32_t *L, int32_t *R)
 {
     int32_t s[LP_BLOCK], ic1 = v->ic1, ic2 = v->ic2, i;
@@ -470,18 +485,14 @@ static __attribute__((noinline)) void va_voice_fast(va_voice_t *v, const va_blk_
             v->ic4 = ic4;
             break;
         }
-        case VF_BP: {
-            int32_t fk = b->fk;
-            for (i = 0; i < LP_BLOCK; i++)
-                s[i] = soft_knee(va_tap(&c2, fk, s[i] >> 1, &ic1, &ic2, 1), 16000) * 2;
+        case VF_BP:
+        case VF_HP:
+            v->ic1 = ic1;                        /* (through the voice: the locals keep out of memory) */
+            v->ic2 = ic2;
+            va_tap_fn(&b->c2, b->fk, s, &v->ic1, &v->ic2, b->ft);
+            ic1 = v->ic1;
+            ic2 = v->ic2;
             break;
-        }
-        case VF_HP: {
-            int32_t fk = b->fk;
-            for (i = 0; i < LP_BLOCK; i++)
-                s[i] = soft_knee(va_tap(&c2, fk, s[i] >> 1, &ic1, &ic2, 2), 16000) * 2;
-            break;
-        }
         default:
             for (i = 0; i < LP_BLOCK; i++)
                 s[i] = soft_knee(tsvf_lp(&c2, s[i] >> 1, &ic1, &ic2), 16000) * 2;
@@ -503,12 +514,8 @@ static __attribute__((noinline)) void va_voice_fast(va_voice_t *v, const va_blk_
     }
 }
 
-static __attribute__((noinline)) void va_voice_run(va_voice_t *v, const va_blk_t *b, int32_t *L, int32_t *R)
-{   /* (its own function: one call a voice a block; its machine code readable in the build log) */
-    if (!b->sync && !v->skip && !v->pend) {
-        va_voice_fast(v, b, L, R);
-        return;
-    }
+static __attribute__((noinline)) void va_voice_slow(va_voice_t *v, const va_blk_t *b, int32_t *L, int32_t *R)
+{   /* (sync, and the sample after it: a sample at a time; from the flash, through va_slow_fn) */
     uint32_t ph1 = v->ph1, ph2 = v->ph2, skip = v->skip, i;
     int32_t ic1 = v->ic1, ic2 = v->ic2, ic3 = v->ic3, ic4 = v->ic4, nst = v->nst, pend = v->pend;
     for (i = 0; i < LP_BLOCK; i++) {
@@ -557,6 +564,15 @@ static __attribute__((noinline)) void va_voice_run(va_voice_t *v, const va_blk_t
     v->ic4 = ic4;
     v->nst = nst;
     v->pend = pend;
+}
+static void (*volatile va_slow_fn)(va_voice_t *, const va_blk_t *, int32_t *, int32_t *) = va_voice_slow;
+
+static __attribute__((noinline)) void va_voice_run(va_voice_t *v, const va_blk_t *b, int32_t *L, int32_t *R)
+{   /* (its own function: one call a voice a block; its machine code readable in the build log) */
+    if (!b->sync && !v->skip && !v->pend)
+        va_voice_fast(v, b, L, R);
+    else
+        va_slow_fn(v, b, L, R);
 }
 
 /* the part's LFO, once a block: 0..127 -> 0.05 .. 30 Hz (the pitch table, 2^-8 of MIDI notes 7.8 .. 118.5) */

@@ -132,7 +132,19 @@ and arpeggiator set up for it, and nothing recorded, so every part is yours to p
   either way) without losing anything; what you play into it while transposed lands where it sounds
 - **GLOBE**: **METRONOME ON USB** (knob 5; off: the headphones and line out have the click, USB audio, what OBS or
   a DAW records, doesn't) and the **theme** (yellow, white, teal, pink, blue, green, red, purple). They, the clock
-  source and the master volume are kept as the device's settings; CHORD alone switches the metronome
+  source and the master volume are kept as the device's settings; CHORD alone switches the metronome, **SHIFT +
+  CHORD tapped in time sets the tempo** (tap tempo: two taps or more, a pause of 2 s starts over)
+- **GLOBE again: the second page** (GLOBE a third time closes it): **KEYS VELOCITY** and **PADS VELOCITY** (SOFT: a
+  lighter touch plays louder, NORMAL, HARD: the reverse, FIXED: always the **FIXED VELOCITY** of knob 3), the
+  **SUSTAIN PEDAL** (on or off), and the **SCALE** the keys keep to with its **KEY** (major, minor, dorian,
+  mixolydian, harmonic minor, pentatonic, minor pentatonic, blues; a note outside it plays the nearest one inside,
+  half way between two the lower; not on a kit). Velocity and the pedal are the keyboard's settings; the scale is the
+  song's, saved with it
+- **the sustain pedal** (the SMK-37's pedal jack, or CC 64 from a keyboard on MIDI in): a key let go while it is
+  down sounds on until it comes up, and a loop records the note that long; a note struck again while held ends and
+  sounds again; not on a kit. Either kind of pedal works: whatever it reads at power-up is "up" (don't hold it then;
+  plugged in later: the page's SUSTAIN PEDAL off and on again takes its "up" again). The page shows DOWN while it is.
+  In the emulator: hold Tab
 - sessions keep the sends, effects, transpose, arp and note repeat (format 2; step 6's sessions still load)
 
 ## Sync, External tracks and sessions (step 6)

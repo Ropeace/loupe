@@ -66,6 +66,7 @@ class LoupeProcessor extends AudioWorkletProcessor {
       case 'enc': x.w_encoder(m.i, m.d); break;
       case 'fader': x.w_fader(m.i, m.v); break;
       case 'wheel': x.w_wheel(m.w, m.v); break;
+      case 'pedal': x.w_pedal(m.d); break;
       case 'midi': x.w_midi(m.st, m.d1, m.d2); break;
       case 'rt': x.w_rt(m.port || 0, m.b); break;
       case 'redraw': this.lastFrame = -1e9; break;

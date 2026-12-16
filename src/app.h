@@ -9,7 +9,9 @@
 
 enum { PG_MAIN, PG_SOUND, PG_LOOP, PG_GLOBAL, PG_PATCH, PG_FX, PG_SESSION, PG_ARP, PG_CPU, PG_SAVEAS };   /* PG_CPU: SHIFT + FADER BANK;
                                                                                         * PG_SAVEAS: SHIFT + PATCH */
-enum { SM_SAVE, SM_LOAD, SM_DELETE, SM_SETUPS };   /* the sessions page's action (SETUPS: 16 Dec) */
+enum { SM_SAVE, SM_LOAD, SM_DELETE, SM_SETUPS };
+enum { VC_SOFT, VC_NORMAL, VC_HARD, VC_FIXED, VC_COUNT };   /* (17 Dec) velocity curves */
+enum { SC_OFF, SC_MAJOR, SC_MINOR, SC_DORIAN, SC_MIXO, SC_HARM, SC_PENTA, SC_PENTAM, SC_BLUES, SC_COUNT };   /* scales */   /* the sessions page's action (SETUPS: 16 Dec) */
 
 typedef struct {
     uint8_t sel;                 /* selected track */
@@ -65,6 +67,13 @@ typedef struct {
     slot_info_t slots[LP_SLOTS];
     uint8_t theme;               /* the accent colour (THEME_*), a device setting */
     uint8_t usb_click;           /* the metronome on USB audio too (GLOBE knob 5; a device setting; 12 Dec) */
+    uint8_t gpage;               /* (17 Dec) the GLOBE page shown: 0 the first, 1 the second (GLOBE again) */
+    uint8_t vel_keys, vel_pads;  /* the keys' and the pads' velocity curve (VC_*; device settings) */
+    uint8_t vel_fixed;           /* the velocity of VC_FIXED, 1..127 */
+    uint8_t pedal_on;            /* the sustain pedal used (a device setting) */
+    uint8_t pedal;               /* it is down now (and used) */
+    uint8_t scale, sroot;        /* the scale the keys keep to (SC_*, SC_OFF none) and its root 0..11 (C..B): the
+                                  * song's, kept with it */
     uint8_t copy_on;             /* copy track: waiting for the destination's pad (until copy_until) */
     int8_t copy_pending;         /* the destination waiting for its second press (it has a loop), -1 none */
     uint32_t copy_until;

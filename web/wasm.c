@@ -19,6 +19,7 @@ EXPORT(w_button) void w_button(int id, int down) { loupe_button(id, down); }
 EXPORT(w_encoder) void w_encoder(int i, int delta) { loupe_encoder(i, delta); }
 EXPORT(w_fader) void w_fader(int i, int v) { loupe_fader(i, v); }
 EXPORT(w_wheel) void w_wheel(int which, int v) { loupe_wheel(which, v); }
+EXPORT(w_pedal) void w_pedal(int down) { loupe_pedal(down); }
 EXPORT(w_midi) void w_midi(int st, int d1, int d2)
 {
     uint8_t m[3] = {(uint8_t)st, (uint8_t)d1, (uint8_t)d2};

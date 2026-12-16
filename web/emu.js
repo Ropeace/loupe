@@ -196,6 +196,7 @@ window.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
   if (k in NOTE_KEYS) { keyDown(BASE + NOTE_KEYS[k], 100); e.preventDefault(); return; }
   if (e.key === 'Shift') { pressBtn(BTN_BT, 1); return; }
+  if (e.key === 'Tab') { send({ t: 'pedal', d: 1 }); e.preventDefault(); return; }   // (17 Dec) the sustain pedal
   if (k === ' ') { pressBtn(BTN_PLAY, 1); e.preventDefault(); return; }
   if (k === 'r') { pressBtn(BTN_REC, 1); return; }
   if (k === 'm') { pressBtn(BTN_CHORD, 1); return; }
@@ -207,6 +208,7 @@ window.addEventListener('keyup', (e) => {
   const k = e.key.toLowerCase();
   if (k in NOTE_KEYS) { keyUp(BASE + NOTE_KEYS[k]); return; }
   if (e.key === 'Shift') { pressBtn(BTN_BT, 0); return; }
+  if (e.key === 'Tab') { send({ t: 'pedal', d: 0 }); e.preventDefault(); return; }
   if (k === ' ') { pressBtn(BTN_PLAY, 0); return; }
   if (k === 'r') { pressBtn(BTN_REC, 0); return; }
   if (k === 'm') { pressBtn(BTN_CHORD, 0); return; }

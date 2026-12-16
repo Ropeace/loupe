@@ -242,6 +242,18 @@ static void turn(int k, int delta, int times)
         run_ms(150);                             /* (a steady turn: the knobs' speed steps stay small) */
     }
 }
+/* (17 Dec) GLOBE as the tests knew it: opens its first page, or closes it (the second page comes between: a second
+ * press) */
+static void globe_press(void)
+{
+    int open = APP.page == PG_GLOBAL && !APP.shift;
+    loupe_button(BTN_GLOBE, 1);
+    loupe_button(BTN_GLOBE, 0);
+    if (open && APP.page == PG_GLOBAL) {
+        loupe_button(BTN_GLOBE, 1);
+        loupe_button(BTN_GLOBE, 0);
+    }
+}
 static double rms_in(long from, long to, int ch)
 {
     double e = 0;
@@ -1428,10 +1440,10 @@ int main(int argc, char **argv)
     run_ms(20);
     shot("11_loop_page");
     loupe_button(BTN_SEQ, 1); loupe_button(BTN_SEQ, 0);
-    loupe_button(BTN_GLOBE, 1); loupe_button(BTN_GLOBE, 0);
+    globe_press();
     run_ms(20);
     shot("12_global_page");
-    loupe_button(BTN_GLOBE, 1); loupe_button(BTN_GLOBE, 0);
+    globe_press();
 
     /* 5. mute with a bottom pad, then stop */
     loupe_pad(8, 100, 1); run_ms(50); loupe_pad(8, 100, 0);
@@ -2669,11 +2681,11 @@ int main(int argc, char **argv)
         run_ms(50);
 
         /* following USB: the tempo from the clocks, Start / Stop from outside, the position locked to the clocks */
-        loupe_button(BTN_GLOBE, 1); loupe_button(BTN_GLOBE, 0);
+        globe_press();
         loupe_encoder(5, 1);
         run_ms(20);
         shot("29_global_clock");
-        loupe_button(BTN_GLOBE, 1); loupe_button(BTN_GLOBE, 0);
+        globe_press();
         CHECK(LP.clock_src == CLK_USB, "CLOCK: USB from the global page");
         m0 = mo_n;
         send_clocks(LP_PORT_USB, 1000, 48);
@@ -2706,9 +2718,9 @@ int main(int argc, char **argv)
         loupe_midi_rt(LP_PORT_USB, 0xFC);
         run_ms(10);
         CHECK(LP.xport == XP_STOPPED, "Stop from outside stops");
-        loupe_button(BTN_GLOBE, 1); loupe_button(BTN_GLOBE, 0);
+        globe_press();
         loupe_encoder(5, -1);
-        loupe_button(BTN_GLOBE, 1); loupe_button(BTN_GLOBE, 0);
+        globe_press();
         run_ms(20);
         CHECK(LP.clock_src == CLK_INT, "CLOCK back to INT");
 
@@ -2804,9 +2816,9 @@ int main(int argc, char **argv)
         static snap_ev before[LP_NTRK][LP_MAXEV], after[LP_MAXEV];
         int nb[LP_NTRK], i, k, same, prm[LP_NTRK][SP_COUNT], eng[LP_NTRK], pre[LP_NTRK], lvl[LP_NTRK], drum_tune;
         int mut[LP_NTRK], sw[LP_NTRK], len[LP_NTRK], bpm;
-        loupe_button(BTN_GLOBE, 1); loupe_button(BTN_GLOBE, 0);
+        globe_press();
         loupe_encoder(0, -23);                   /* a tempo of its own: 97 */
-        loupe_button(BTN_GLOBE, 1); loupe_button(BTN_GLOBE, 0);
+        globe_press();
         run_ms(10);
         synth_set_param(0, SP_SLOT0 + 3 * 8 + 0, 90);   /* a drum sound's tune */
         loupe_pad(10, 100, 1); loupe_pad(10, 100, 0); run_ms(100);
@@ -2830,7 +2842,7 @@ int main(int argc, char **argv)
             if (len[i])
                 printf(" %d", i + 1);
         printf("\n");
-        loupe_button(BTN_BT, 1); loupe_button(BTN_GLOBE, 1); loupe_button(BTN_GLOBE, 0); loupe_button(BTN_BT, 0);
+        loupe_button(BTN_BT, 1); globe_press(); loupe_button(BTN_BT, 0);
         run_ms(10);
         CHECK(APP.page == PG_SESSION && APP.sess_mode == SM_SAVE && !APP.slots[2].used, "SHIFT + GLOBE: the sessions page");
         loupe_pad(2, 100, 1); loupe_pad(2, 100, 0);
@@ -2842,7 +2854,7 @@ int main(int argc, char **argv)
         CHECK(APP.sess_pending == 2, "a full slot wants a second press to overwrite");
         loupe_pad(2, 100, 1); loupe_pad(2, 100, 0);
         CHECK(APP.sess_pending < 0 && !strcmp(APP.toast, "SAVED TO SLOT 3"), "the second press overwrites");
-        loupe_button(BTN_BT, 1); loupe_button(BTN_GLOBE, 1); loupe_button(BTN_GLOBE, 0); loupe_button(BTN_BT, 0);
+        loupe_button(BTN_BT, 1); globe_press(); loupe_button(BTN_BT, 0);
         /* change everything */
         for (i = 0; i < LP_NTRK; i++) {
             loupe_pad(i, 100, 1); loupe_pad(i, 100, 0);
@@ -2852,13 +2864,13 @@ int main(int argc, char **argv)
         synth_set_engine(7, ENG_VA);
         synth_set_param(2, VA_CUT, 3);
         synth_set_param(0, SP_SLOT0 + 3 * 8 + 0, 10);
-        loupe_button(BTN_GLOBE, 1); loupe_button(BTN_GLOBE, 0);
+        globe_press();
         loupe_encoder(0, 10);
-        loupe_button(BTN_GLOBE, 1); loupe_button(BTN_GLOBE, 0);
+        globe_press();
         run_ms(20);
         CHECK(LP.bpm10 != bpm && !looper_has_loop(&LP.t[0]), "everything changed");
         /* load it back */
-        loupe_button(BTN_BT, 1); loupe_button(BTN_GLOBE, 1); loupe_button(BTN_GLOBE, 0); loupe_button(BTN_BT, 0);
+        loupe_button(BTN_BT, 1); globe_press(); loupe_button(BTN_BT, 0);
         loupe_encoder(0, 1);                     /* LOAD */
         loupe_pad(2, 100, 1); loupe_pad(2, 100, 0);
         run_ms(30);
@@ -2885,7 +2897,7 @@ int main(int argc, char **argv)
         run_ms(20);
         /* loading over loops wants a second press; a damaged slot is refused and nothing changes */
         store_data[2][store_len[2] / 2] ^= 0x5A;
-        loupe_button(BTN_BT, 1); loupe_button(BTN_GLOBE, 1); loupe_button(BTN_GLOBE, 0); loupe_button(BTN_BT, 0);
+        loupe_button(BTN_BT, 1); globe_press(); loupe_button(BTN_BT, 0);
         loupe_pad(2, 100, 1); loupe_pad(2, 100, 0);
         CHECK(APP.sess_pending == 2 && APP.load_slot < 0, "loading over loops wants a second press");
         loupe_pad(2, 100, 1); loupe_pad(2, 100, 0);
@@ -2896,21 +2908,21 @@ int main(int argc, char **argv)
         store_data[2][store_len[2] / 2] ^= 0x5A;
         /* saving while recording is refused */
         loupe_encoder(0, -1);                    /* SAVE */
-        loupe_button(BTN_BT, 1); loupe_button(BTN_GLOBE, 1); loupe_button(BTN_GLOBE, 0); loupe_button(BTN_BT, 0);
+        loupe_button(BTN_BT, 1); globe_press(); loupe_button(BTN_BT, 0);
         loupe_pad(6, 100, 1); loupe_pad(6, 100, 0);
         if (looper_has_loop(&LP.t[6])) {
             loupe_button(BTN_BT, 1); loupe_button(BTN_SEQ, 1); loupe_button(BTN_SEQ, 0); loupe_button(BTN_BT, 0);
         }
         loupe_button(BTN_REC, 1); loupe_button(BTN_REC, 0);
         run_ms(20);
-        loupe_button(BTN_BT, 1); loupe_button(BTN_GLOBE, 1); loupe_button(BTN_GLOBE, 0); loupe_button(BTN_BT, 0);
+        loupe_button(BTN_BT, 1); globe_press(); loupe_button(BTN_BT, 0);
         loupe_pad(5, 100, 1); loupe_pad(5, 100, 0);
         CHECK(!strcmp(APP.toast, "STOP RECORDING FIRST") && !APP.slots[5].used, "saving while recording is refused");
-        loupe_button(BTN_BT, 1); loupe_button(BTN_GLOBE, 1); loupe_button(BTN_GLOBE, 0); loupe_button(BTN_BT, 0);
+        loupe_button(BTN_BT, 1); globe_press(); loupe_button(BTN_BT, 0);
         loupe_button(BTN_PLAY, 1); loupe_button(BTN_PLAY, 0);
         run_ms(20);
         /* delete */
-        loupe_button(BTN_BT, 1); loupe_button(BTN_GLOBE, 1); loupe_button(BTN_GLOBE, 0); loupe_button(BTN_BT, 0);
+        loupe_button(BTN_BT, 1); globe_press(); loupe_button(BTN_BT, 0);
         loupe_encoder(0, 1);                     /* LOAD, then DELETE: a step a turn */
         loupe_encoder(0, 1);
         loupe_pad(2, 100, 1); loupe_pad(2, 100, 0);
@@ -2918,7 +2930,7 @@ int main(int argc, char **argv)
         shot("33_sessions_delete");
         loupe_pad(2, 100, 1); loupe_pad(2, 100, 0);
         CHECK(!APP.slots[2].used && store_len[2] == 0, "DELETE, pad 3 twice: the slot is empty");
-        loupe_button(BTN_BT, 1); loupe_button(BTN_GLOBE, 1); loupe_button(BTN_GLOBE, 0); loupe_button(BTN_BT, 0);
+        loupe_button(BTN_BT, 1); globe_press(); loupe_button(BTN_BT, 0);
         CHECK(APP.page == PG_MAIN, "SHIFT + GLOBE again closes it");
     }
 
@@ -5792,6 +5804,175 @@ int main(int argc, char **argv)
         }
         APP.sess_mode = SM_SAVE;
         APP.page = PG_MAIN;
+    }
+    {   /* (17 Dec) the GLOBE page's second page: the keys' and the pads' velocity, the sustain pedal, the scale. Heard on
+         * an External track (track 8, channel 5): its notes go out as MIDI with the velocity and the note played */
+        int m0, k, i, n0 = LP_KEY_LOW + APP.oct[7] * 12, t, on_t = -1, off_t = -1;
+        settings_t st;
+        APP.page = PG_MAIN;
+        APP.padmode = PM_LOOPS;
+        synth_set_engine(7, ENG_EXT);
+        synth_load_preset(7, 4);
+        loupe_pad(7, 100, 1); loupe_pad(7, 100, 0);
+        run_ms(20);
+        n0 = LP_KEY_LOW + APP.oct[7] * 12;
+        globe_press();                           /* GLOBE: page 1; GLOBE again: page 2 */
+        btn(BTN_GLOBE);
+        CHECK(APP.page == PG_GLOBAL && APP.gpage == 1, "GLOBE twice: the GLOBE page's second page");
+        {
+            static const int want[VC_COUNT] = {80, 64, 48, 33};
+            int c;
+            APP.vel_fixed = 33;
+            for (c = 0; c < VC_COUNT; c++) {
+                APP.vel_keys = (uint8_t)c;
+                m0 = mo_n;
+                loupe_key(12, 64, 1);
+                run_ms(20);
+                loupe_key(12, 0, 0);
+                run_ms(20);
+                k = mo_find(m0, 0x94, n0 + 12);
+                printf("   KEYS VELOCITY %d: 64 plays %d\n", c, k >= 0 ? mo_log[k + 2] : -1);
+                CHECK(k >= 0 && mo_log[k + 2] == want[c], "the keys' velocity curve (SOFT, NORMAL, HARD, FIXED)");
+            }
+            APP.vel_keys = VC_NORMAL;
+            loupe_encoder(0, -1);                /* knob 1: KEYS VELOCITY down a step */
+            run_ms(150);
+            loupe_encoder(0, -1);
+            run_ms(20);
+            CHECK(APP.vel_keys == VC_SOFT, "knob 1 picks the keys' curve");
+            APP.vel_keys = VC_NORMAL;
+            APP.padmode = PM_PLAY;               /* the pads (PLAY): their own curve */
+            APP.vel_pads = VC_HARD;
+            m0 = mo_n;
+            loupe_pad(8, 64, 1);
+            run_ms(20);
+            loupe_pad(8, 0, 0);
+            run_ms(20);
+            k = mo_find(m0, 0x94, n0);
+            CHECK(k >= 0 && mo_log[k + 2] == 48, "the pads' velocity curve");
+            APP.vel_pads = VC_NORMAL;
+            APP.padmode = PM_LOOPS;
+        }
+        /* the pedal: a key let go while it is down sounds on until it comes up; struck again, it ends first */
+        m0 = mo_n;
+        loupe_pedal(1);
+        loupe_key(14, 90, 1);
+        run_ms(20);
+        loupe_key(14, 0, 0);
+        run_ms(100);
+        CHECK(mo_find(m0, 0x94, n0 + 14) >= 0 && mo_find(m0, 0x84, n0 + 14) < 0, "the pedal holds a note let go");
+        k = mo_n;
+        loupe_key(14, 90, 1);                    /* struck again while held */
+        run_ms(20);
+        CHECK(mo_find(k, 0x84, n0 + 14) >= 0 && mo_find(k, 0x94, n0 + 14) > mo_find(k, 0x84, n0 + 14),
+              "struck again while the pedal holds it: ended, then sounded");
+        loupe_key(14, 0, 0);
+        run_ms(20);
+        k = mo_n;
+        loupe_pedal(0);
+        run_ms(20);
+        CHECK(mo_find(k, 0x84, n0 + 14) >= 0, "the pedal up ends what it held");
+        m0 = mo_n;
+        {   /* CC 64 from MIDI in is the pedal too; the GLOBE page can turn it off */
+            uint8_t cc[3] = {0xB0, 64, 127};
+            loupe_midi_in(cc, 3);
+            loupe_key(16, 90, 1);
+            run_ms(20);
+            loupe_key(16, 0, 0);
+            run_ms(20);
+            CHECK(APP.pedal && mo_find(m0, 0x84, n0 + 16) < 0, "CC 64 from MIDI in holds notes");
+            cc[2] = 0;
+            loupe_midi_in(cc, 3);
+            run_ms(20);
+            CHECK(!APP.pedal && mo_find(m0, 0x84, n0 + 16) >= 0, "CC 64 at 0 lets them go");
+            APP.last_knob = 3;
+            shot("56_globe_page2");
+            loupe_encoder(3, -1);                /* SUSTAIN PEDAL off */
+            run_ms(150);
+            loupe_encoder(3, -1);
+            run_ms(20);
+            m0 = mo_n;
+            loupe_pedal(1);
+            loupe_key(16, 90, 1);
+            run_ms(20);
+            loupe_key(16, 0, 0);
+            run_ms(20);
+            CHECK(!APP.pedal_on && !APP.pedal && mo_find(m0, 0x84, n0 + 16) >= 0, "SUSTAIN PEDAL off: the pedal does nothing");
+            loupe_pedal(0);
+            APP.pedal_on = 1;
+        }
+        /* the scale: C MAJOR plays C for C#; D MAJOR plays B for C (between B and C#: the lower) */
+        APP.scale = SC_MAJOR;
+        APP.sroot = 0;
+        m0 = mo_n;
+        loupe_key(1, 90, 1);
+        run_ms(20);
+        loupe_key(1, 0, 0);
+        run_ms(20);
+        CHECK(mo_find(m0, 0x94, n0) >= 0 && mo_find(m0, 0x94, n0 + 1) < 0, "SCALE C MAJOR: C# plays C");
+        APP.sroot = 2;
+        m0 = mo_n;
+        loupe_key(12, 90, 1);
+        run_ms(20);
+        loupe_key(12, 0, 0);
+        run_ms(20);
+        CHECK(mo_find(m0, 0x94, n0 + 11) >= 0, "SCALE D MAJOR: C plays B");
+        APP.last_knob = 4;
+        APP.dirty = 1;
+        run_ms(20);
+        shot("57_globe_scale");
+        CHECK(session_save(6), "a song saved with its scale");
+        APP.scale = SC_OFF;
+        APP.sroot = 0;
+        CHECK(session_load(6) && APP.scale == SC_MAJOR && APP.sroot == 2, "the song keeps its scale and key");
+        APP.scale = SC_OFF;
+        /* the settings: velocity and the pedal kept on the keyboard */
+        APP.vel_keys = VC_HARD;
+        APP.vel_pads = VC_FIXED;
+        APP.vel_fixed = 77;
+        APP.pedal_on = 0;
+        loupe_encoder(2, 1);                     /* (a change on page 2: saved once at rest) */
+        run_ms(2000);
+        CHECK(settings_load(&st) && st.vel_keys == VC_HARD && st.vel_pads == VC_FIXED && st.vel_fixed == 78
+              && st.pedal_on == 0, "velocity and the pedal are kept as the keyboard's settings");
+        APP.vel_keys = APP.vel_pads = VC_NORMAL;
+        APP.vel_fixed = 100;
+        APP.pedal_on = 1;
+        btn(BTN_GLOBE);                          /* (page 2 -> closed) */
+        CHECK(APP.page == PG_MAIN, "GLOBE on the second page closes it");
+        /* a recorded note held by the pedal: the loop has it as long as the pedal held it */
+        synth_set_engine(2, ENG_VA);
+        synth_load_preset(2, 0);
+        loupe_pad(2, 100, 1); loupe_pad(2, 100, 0);
+        run_ms(350);
+        if (!LP.t[2].state)
+            loupe_pad(2, 100, 1), loupe_pad(2, 100, 0);
+        for (t = 0; t < 600 && LP.t[2].state != TS_REC; t++)
+            run_ms(10);
+        loupe_pedal(1);
+        loupe_key(12, 100, 1);
+        run_ms(50);
+        loupe_key(12, 0, 0);                     /* let go after 50 ms ... */
+        run_ms(700);
+        loupe_pedal(0);                          /* ... the pedal up 700 ms later */
+        run_ms(20);
+        btn(BTN_REC);
+        for (t = 0; t < 600 && LP.t[2].state != TS_PLAY; t++)
+            run_ms(10);
+        for (i = 0; i < LP.t[2].nev; i++) {
+            const lev_t *e = &LP.t[2].ev[i];
+            if (e->kind == EV_NOTEON && on_t < 0)
+                on_t = e->tick;
+            if (e->kind == EV_NOTEOFF && on_t >= 0 && off_t < 0)
+                off_t = e->tick;
+        }
+        printf("   pedal in a loop: the note %d ticks long (%.0f ms at %.1f BPM)\n", off_t - on_t,
+               (off_t - on_t) * 60000.0 / (LP.bpm10 / 10.0) / LP_BEAT, LP.bpm10 / 10.0);
+        CHECK(on_t >= 0 && off_t > on_t
+              && (off_t - on_t) * 60000.0 / (LP.bpm10 / 10.0) / LP_BEAT > 650,
+              "a loop records the note as long as the pedal held it");
+        loupe_button(BTN_PLAY, 1); loupe_button(BTN_PLAY, 0);
+        run_ms(100);
     }
     printf("\n%s: %d failure(s), %.1f s of audio\n", fails ? "FAILED" : "PASSED", fails, (double)wav_frames / LP_SR);
     return fails ? 1 : 0;

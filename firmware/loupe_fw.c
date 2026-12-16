@@ -622,6 +622,41 @@ static void wheels_poll(void)
     }
 }
 
+/* (17 Dec) the sustain pedal (mux C address 6, raw 0..1023): its rest, taken after power-up (and again when the GLOBE
+ * page turns the pedal on), is up, whichever way the pedal is wired (normally open or closed); a third of the range
+ * away from it: down; back within a sixth: up */
+static void pedal_poll(void)
+{
+    static int32_t rest = -1, acc;
+    static uint8_t n, down;
+    int32_t p = fm1_in.pedal, d;
+    if (loupe_pedal_relearn()) {
+        rest = -1;
+        n = 0;
+        acc = 0;
+        if (down) {
+            down = 0;
+            loupe_pedal(0);
+        }
+    }
+    if (fm1_ms < 400u)                                  /* (the inputs' first scans) */
+        return;
+    if (rest < 0) {                                     /* the rest: 16 readings */
+        acc += p;
+        if (++n == 16)
+            rest = acc / 16;
+        return;
+    }
+    d = p > rest ? p - rest : rest - p;
+    if (!down && d > 340) {
+        down = 1;
+        loupe_pedal(1);
+    } else if (down && d < 170) {
+        down = 0;
+        loupe_pedal(0);
+    }
+}
+
 static uint8_t fader_seen[4], press_seen[SMK_NPAD];
 static uint32_t press_at;
 
@@ -671,6 +706,7 @@ static void inputs_poll(void)
             loupe_fader((int)i, fader_seen[i]);
         }
     wheels_poll();
+    pedal_poll();
 }
 
 static void leds_poll(void)
