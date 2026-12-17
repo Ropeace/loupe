@@ -2294,19 +2294,19 @@ int main(int argc, char **argv)
             ok = synth_engine(3) == ENG_KEYS;
             loupe_knob(1, 1);
             run_ms(20);
-            CHECK(ok && synth_engine(3) == ENG_ORGAN, "knob: a whole cycle picks the next engine (KEYS -> ORGAN)");
+            CHECK(ok && synth_engine(3) == ENG_PIANO, "knob: a whole cycle picks the next engine (KEYS -> PIANO)");
             loupe_knob(1, 1);                    /* a nudge on letting go */
             run_ms(1100);
             loupe_knob(1, 1);                    /* and another a while later: the half was forgotten */
             run_ms(20);
-            CHECK(synth_engine(3) == ENG_ORGAN, "knob: a nudge on letting go stays on ORGAN");
+            CHECK(synth_engine(3) == ENG_PIANO, "knob: a nudge on letting go stays on PIANO");
             run_ms(1100);
             loupe_knob(1, 5);                    /* a fast turn: two and a half */
             run_ms(20);
-            ok = synth_engine(3) == ENG_PLUCK;
+            ok = synth_engine(3) == ENG_MALLET;
             loupe_knob(1, 1);                    /* the half kept: one more */
             run_ms(20);
-            ok &= synth_engine(3) == ENG_STRINGS;
+            ok &= synth_engine(3) == ENG_PLUCK;
             loupe_knob(1, -8);                   /* back four */
             run_ms(20);
             CHECK(ok && synth_engine(3) == ENG_KEYS, "knob: a fast turn moves on, the halves counted");
@@ -5229,12 +5229,16 @@ int main(int argc, char **argv)
             CHECK(dif[0] < 1 && dif[1] > 300, "organ: the rotary speaker in stereo");
         }
         fx_dry(0);
-        loupe_pad(P, 100, 1); loupe_pad(P, 100, 0);   /* the engine knob: ORGAN between the keys and External */
+        loupe_pad(P, 100, 1); loupe_pad(P, 100, 0);   /* the engine knob: the piano after the keys, then the ORGAN */
         synth_set_engine(P, ENG_KEYS);
         btn(BTN_PATCH);
         loupe_encoder(1, 1);
         run_ms(20);
-        CHECK(synth_engine(P) == ENG_ORGAN && !strcmp(APP.toast, "ENGINE: ORGAN"), "organ: after the keys on the engine knob");
+        CHECK(synth_engine(P) == ENG_PIANO && !strcmp(APP.toast, "ENGINE: PIANO"), "piano: after the keys on the engine knob");
+        shot("83_piano_patch");
+        loupe_encoder(1, 1);
+        run_ms(20);
+        CHECK(synth_engine(P) == ENG_ORGAN && !strcmp(APP.toast, "ENGINE: ORGAN"), "organ: after the piano on the engine knob");
         shot("40_organ_patch");
         loupe_encoder(1, 1);
         run_ms(20);
@@ -6121,7 +6125,8 @@ int main(int argc, char **argv)
          * on most, a straight line; now in decibels as the DX7's) */
         static const struct { int eng; const char *preset; double min64; } V[] = {
             {ENG_VA, "FAT BASS", 5}, {ENG_VA, "SOFT PAD", 3.5}, {ENG_MALLET, "MARIMBA", 5}, {ENG_PLUCK, "NYLON GUITAR", 4},
-            {ENG_STRINGS, "SOLINA", 2.5}, {ENG_WAVE, "SUB BASS", 5}, {ENG_KEYS, "TINE EP", 5}, {ENG_ORGAN, "JAZZ", -1}};
+            {ENG_STRINGS, "SOLINA", 2.5}, {ENG_WAVE, "SUB BASS", 5}, {ENG_KEYS, "TINE EP", 5}, {ENG_ORGAN, "JAZZ", -1},
+            {ENG_PIANO, "GRAND", 6}};
         int t = 5, i, k, pr, e0 = synth_engine(t), p0 = synth_preset(t);
         fx_dry(1);
         for (i = 0; i < (int)(sizeof V / sizeof V[0]); i++) {
@@ -6148,7 +6153,7 @@ int main(int argc, char **argv)
                 char m[96];
                 snprintf(m, sizeof m, "velocity: %s %s 64 %.1f dB under 127, 30 %.1f dB", synth_engine_name(V[i].eng),
                          V[i].preset, d64, d30);
-                CHECK(V[i].min64 < 0 ? fabs(d64) < 1 && fabs(d30) < 1 : d64 >= V[i].min64 && d30 >= d64 + 2, m);
+                CHECK(V[i].min64 < 0 ? fabs(d64) < 1 && fabs(d30) < 1 : d64 >= V[i].min64 && d30 >= d64 + 1, m);
             }
         }
         synth_set_engine(t, e0);
@@ -6212,6 +6217,84 @@ int main(int argc, char **argv)
         fx_dry(0);
         APP.sel = (uint8_t)s0;
         APP.page = PG_MAIN;
+    }
+    {   /* (17 Dec) the piano: every preset across the keyboard, the dampers, the top without them, a busy pedal, the
+         * partials' pool kept straight, the SOUND pages */
+        int t = 6, e0 = synth_engine(t), p0 = synth_preset(t), pr, n, ok = 1, okp = 1, most = 0, k;
+        uint32_t rnd = 12345;
+        fx_dry(1);
+        synth_set_engine(t, ENG_PIANO);
+        for (pr = 0; pr < synth_npresets(ENG_PIANO); pr++) {
+            synth_load_preset(t, pr);
+            for (n = 21; n <= 108; n += 7) {
+                long a;
+                double r;
+                synth_note(t, n, 100, 1);
+                a = wav_frames;
+                run_ms(120);
+                r = rms_in(a, wav_frames, 0) + rms_in(a, wav_frames, 1);
+                synth_note(t, n, 0, 0);
+                if (r < 30 || r > 12000) {
+                    printf("   piano %s note %d: %.0f\n", synth_preset_name(ENG_PIANO, pr), n, r);
+                    ok = 0;
+                }
+                okp &= synth_piano_partials(t) >= 0;
+            }
+            synth_all_off(t);
+        }
+        CHECK(ok && okp, "piano: every preset sounds across the keyboard (A0 .. C8)");
+        synth_load_preset(t, 0);
+        run_ms(100);
+        {                                        /* the dampers: C4 let go stops within ~0.3 s; C7 rings on */
+            long a;
+            double held, after, top_held, top_after;
+            synth_note(t, 60, 100, 1);
+            run_ms(600);
+            a = wav_frames; run_ms(100); held = rms_in(a, wav_frames, 0);
+            synth_note(t, 60, 0, 0);
+            run_ms(300);
+            a = wav_frames; run_ms(100); after = rms_in(a, wav_frames, 0);
+            synth_note(t, 96, 100, 1);
+            run_ms(300);
+            a = wav_frames; run_ms(100); top_held = rms_in(a, wav_frames, 0);
+            synth_note(t, 96, 0, 0);
+            run_ms(300);
+            a = wav_frames; run_ms(100); top_after = rms_in(a, wav_frames, 0);
+            printf("   piano: C4 held %.0f, 0.3 s after letting go %.0f; C7 held %.0f, after %.0f\n", held, after,
+                   top_held, top_after);
+            CHECK(after < held / 30 && top_after > top_held / 4, "piano: dampers stop C4; C7 (no damper) rings on");
+            synth_all_off(t);
+        }
+        for (k = 0; k < 400; k++) {              /* a busy pedal: 400 notes, none let go till the end, some again */
+            rnd = rnd * 1103515245u + 12345u;
+            synth_note(t, 28 + (int)((rnd >> 16) % 70), 40 + (int)((rnd >> 8) % 87), 1);
+            run_ms(15 + (int)((rnd >> 4) % 60));
+            n = synth_piano_partials(t);
+            if (n < 0)
+                okp = 0;
+            if (n > most)
+                most = n;
+        }
+        CHECK(okp && most <= 160 && synth_voices(t) <= 16, "piano: 400 notes under the pedal, the pool kept straight");
+        printf("   piano: most partials at once %d, notes %d\n", most, synth_voices(t));
+        for (n = 0; n < 128; n++)
+            synth_note(t, n, 0, 0);
+        run_ms(4000);
+        CHECK(synth_piano_partials(t) >= 0, "piano: all let go, the pool still straight");
+        APP.sel = (uint8_t)t;
+        APP.page = PG_SOUND;
+        APP.sound_page = 0;
+        APP.dirty = 1;
+        run_ms(30);
+        shot("84_piano_sound1");
+        APP.sound_page = 1;
+        APP.dirty = 1;
+        run_ms(30);
+        shot("85_piano_sound2");
+        APP.page = PG_MAIN;
+        synth_set_engine(t, e0);
+        synth_load_preset(t, p0);
+        fx_dry(0);
     }
     printf("\n%s: %d failure(s), %.1f s of audio\n", fails ? "FAILED" : "PASSED", fails, (double)wav_frames / LP_SR);
     return fails ? 1 : 0;

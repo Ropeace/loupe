@@ -444,6 +444,25 @@ int synth_bass(int p) { return part[p].eng == ENG_VA && part[p].preset <= VP_WOB
 
 int synth_kit_hand(int p) { return part[p].eng == ENG_DRUMS && trk[p].p[SP_E0] == KIT_PERC; }
 
+int synth_piano_partials(int p)
+{
+    piano_part_t *pp;
+    int j, n = 0, fr = 0, fading = 0;
+    uint8_t h;
+    if (p < 0 || p >= NPART || part[p].eng != ENG_PIANO)
+        return 0;
+    pp = piano_of(p);
+    for (j = 0; j < PN_NV; j++)
+        if (pp->v[j].live)
+            for (h = pp->v[j].head; h != PN_NONE && n <= PN_POOL; h = pp->q[h].next) {
+                n++;
+                fading += pp->q[h].rsv;
+            }
+    for (h = pp->free; h != PN_NONE && fr <= PN_POOL; h = pp->q[h].next)
+        fr++;
+    return n + fr == PN_POOL && fr == pp->nfree && fading == pp->nfading ? n : -1;
+}
+
 int synth_voices(int p)
 {
     if (part[p].eng >= ENG_X0)

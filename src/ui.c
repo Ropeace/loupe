@@ -1764,7 +1764,8 @@ static void pct10_text(char *b, uint32_t v)       /* 123 -> "12.3%" */
 
 static void cpu_page(void)
 {
-    static const char *const ENG_SHORT[ENG_COUNT] = {"VA", "KIT", "DX", "EXT", "ORG", "MAL", "PLK", "STR", "WAV"};
+    static const char *const ENG_SHORT[ENG_COUNT] = {"VA", "KIT", "DX", "EXT", "ORG", "MAL", "PLK", "STR", "WAV",
+                                                      "PNO"};
     static const char *const LBL[6] = {"LOOPER", "MIX", "DELAY", "REVERB", "MASTER", "WAIT"};
     const synth_prof_t *pr = &APP.prof;
     uint32_t d = pr->blocks * SYNTH_PROF_BLOCK_TICKS / 1000u, v[6], sum = 0;

@@ -16,6 +16,7 @@
  *                 piano, and ring on
  *   the board     how well the soundboard sends each pitch out: the deep bass's fundamental is weak, as on a real one
  *   the knock     the hammer's thump and the action's noise (KNOCK)
+ *   the lid       open (127) or closing: the highs softened (LID); TONE tilts the whole sound darker or brighter
  *
  * A track's notes share a pool of PN_POOL partials (its engine memory, as every engine's): a note takes up to PARTS,
  * fewer when soft (the quiet ones aren't started); partials that have faded give their place back, and a new note
@@ -40,19 +41,19 @@ static const ppage_t PAGES_PIANO[2] = {
         {"SPRD", "STEREO SPREAD", PN_SPREAD, 0, 127, PF_PCT, 0},
         {"PART", "PARTIALS", PN_PARTS, 0, 127, PF_PCT, 0},
         {"TONE", "TONE", PN_TONE, 0, 127, PF_BIP, 0},
-        {0, 0, 0, 0, 0, 0, 0},
+        {"LID", "LID (CLOSED .. OPEN)", PN_LID, 0, 127, PF_PCT, 0},
         {"TUNE", "TUNE", PN_TUNE, 0, 48, PF_ST, 0},
         {"VOL", "VOLUME", PN_VOL, 0, 127, PF_PCT, 0},
     }},
 };
 
-/*                               HARD STRK DEC DAMP UNIS BRIT KNCK VEL  STRT PRMT SPRD PART TONE -   TUNE VOL */
+/*                               HARD STRK DEC DAMP UNIS BRIT KNCK VEL  STRT PRMT SPRD PART TONE LID TUNE VOL */
 static const xpreset_t PIANO_PRESETS[] = {
-    {"GRAND",         {64, 64, 64, 80, 30, 64, 50, 110,      64, 90, 64, 127, 64, 0, 24, 100}},
-    {"MELLOW GRAND",  {30, 70, 70, 74, 28, 50, 36, 104,      64, 96, 64, 127, 46, 0, 24, 112}},
-    {"BRIGHT GRAND",  {100, 54, 60, 84, 32, 80, 60, 112,     70, 86, 64, 127, 84, 0, 24, 88}},
-    {"UPRIGHT",       {72, 60, 44, 70, 52, 52, 70, 108,      100, 94, 40, 110, 56, 0, 24, 100}},
-    {"HONKY TONK",    {96, 56, 40, 76, 104, 70, 64, 100,     90, 80, 50, 100, 70, 0, 24, 92}},
+    {"GRAND",         {64, 64, 64, 80, 30, 64, 50, 110,      64, 90, 64, 127, 64, 127, 24, 100}},
+    {"MELLOW GRAND",  {30, 70, 70, 74, 28, 50, 36, 104,      64, 96, 64, 127, 46, 127, 24, 112}},
+    {"BRIGHT GRAND",  {100, 54, 60, 84, 32, 80, 60, 112,     70, 86, 64, 127, 84, 127, 24, 88}},
+    {"UPRIGHT",       {72, 60, 44, 70, 52, 52, 70, 108,      100, 94, 40, 110, 56, 104, 24, 100}},
+    {"HONKY TONK",    {96, 56, 40, 76, 104, 70, 64, 100,     90, 80, 50, 100, 70, 112, 24, 92}},
 };
 #define PIANO_NPRESET ((int)(sizeof PIANO_PRESETS / sizeof PIANO_PRESETS[0]))
 
@@ -79,6 +80,8 @@ typedef struct {
     pnp_t q[PN_POOL];
     pnv_t v[PN_NV];
     uint8_t free, nfree, nfading, rsv;
+    int32_t pa[PN_KMAX + 1];     /* a note's start: its partials' levels and steps (here, not on the stack) */
+    uint32_t pinc[PN_KMAX + 1];
     int32_t nz, nenv, nlp, nlp2, nk, ns, nthump;   /* the knock: noise, its envelope, two low-passes, ... */
     uint32_t clock;
 } piano_part_t;
@@ -89,7 +92,7 @@ static piano_part_t *piano_of(int p);    /* synth.c: the part's engine memory */
 static inline __attribute__((always_inline)) uint64_t pn_exp2(int32_t c8)
 {
     int32_t o = c8 >= 0 ? c8 / 9600 : -((-c8 + 9599) / 9600);
-    int64_t z = (int64_t)(c8 - o * 9600) * 744261118 / 9600;   /* (frac) x ln 2, Q30 */
+    int64_t z = (int64_t)((c8 - o * 9600) * 77527);           /* (frac / 9600) x ln 2, Q30 */
     int64_t r = 213044;                                         /* 1/5040 */
     r = ((r * z) >> 30) + 1491308;                              /* 1/720 */
     r = ((r * z) >> 30) + 8947849;                              /* 1/120 */
@@ -111,14 +114,18 @@ static inline __attribute__((always_inline)) int32_t pn_lerp(const uint16_t *t, 
     if (i >= n - 1)
         return t[n - 1];
     f = x - i * step;
-    return t[i] + (int32_t)(((int64_t)(t[i + 1] - t[i]) * f) / step);
+    return t[i] + (t[i + 1] - t[i]) * f / step;
 }
 
-/* a fall of sig (per second, Q16) as a factor a block, Q16 */
-static inline __attribute__((always_inline)) uint32_t pn_fall(int64_t sig)
+/* a fall of sig (per second, Q16) as a factor a block, Q16: e^-x, x = sig / (blocks a second) (no 64-bit division:
+ * the keyboard's code has none) */
+static inline __attribute__((always_inline)) uint32_t pn_fall(int32_t sig)
 {
-    int64_t x = sig * LP_BLOCK / LP_SR;          /* Q16 a block */
-    int64_t k = 65536 - x + ((x * x) >> 17) - ((x * x * x) / (6LL << 32));
+    int32_t x = sig / (LP_SR / LP_BLOCK);        /* Q16 a block */
+    int64_t k;
+    if (x >= 40000)
+        return 16384u;
+    k = 65536 - x + (((int64_t)x * x) >> 17) - (int32_t)((((int64_t)x * x * x) >> 32) / 6);
     return k < 16384 ? 16384u : k > 65535 ? 65535u : (uint32_t)k;
 }
 
@@ -204,11 +211,11 @@ static void piano_note(int p, int note, int vel, int on)
     uint32_t inc0, lim, lastp = PN_NONE;
     note = lp_clamp(note, 0, 127);
     if (!on) {                                   /* the dampers (none from F6 up) */
-        int64_t sd, tdm;
+        int32_t sd, tdm;
         if (note >= 89)
             return;
-        tdm = (int64_t)((2000 * pn_exp2(-(m[PN_DAMP] * 9600 * 464 / 100) / 127)) >> 30);   /* 2 s .. 80 ms */
-        sd = (int64_t)6908 * 65536 / (tdm > 40 ? tdm : 40);
+        tdm = (int32_t)((2000 * pn_exp2(-(m[PN_DAMP] * 9600 * 464 / 100) / 127)) >> 30);   /* 2 s .. 80 ms */
+        sd = 452722688 / (tdm > 40 ? tdm : 40);  /* 6.908 / T60, Q16 */
         if (note < 48)
             sd = sd / 3;                         /* (the bass's dampers take longer) */
         for (j = 0; j < PN_NV; j++) {
@@ -219,8 +226,9 @@ static void piano_note(int p, int note, int vel, int on)
             v->gate = 0;
             for (h = v->head; h != PN_NONE; h = pp->q[h].next) {
                 pnp_t *q = &pp->q[h];
-                int64_t f = ((int64_t)q->inc * LP_SR) >> 32;   /* Hz: the felt stops the high partials sooner */
-                uint32_t kd = pn_fall(sd + sd * f / 2000);
+                int32_t f = (int32_t)(((uint64_t)q->inc * LP_SR) >> 32);   /* Hz: the felt stops high partials sooner */
+                int64_t sdf = (int64_t)sd + (int64_t)(sd / 2000) * f;
+                uint32_t kd = pn_fall(sdf > 0x7FFFFFFF ? 0x7FFFFFFF : (int32_t)sdf);
                 if (kd < q->k)
                     q->k = (uint16_t)kd;
             }
@@ -261,7 +269,7 @@ static void piano_note(int p, int note, int vel, int on)
     v->lvl = 0;
     v->age = ++pp->clock;
     {                                            /* its place: low notes left, high right (the player's side) */
-        int32_t sp = m[PN_SPREAD], pan = 0x20000000 + (int32_t)((note - 64) * sp * (0x14000000 / 64) / 127);
+        int32_t sp = m[PN_SPREAD], pan = 0x20000000 + (note - 64) * sp / 127 * (0x14000000 / 64);
         v->gr = (int16_t)((sine_i((uint32_t)pan) * 23170) >> 15);
         v->gl = (int16_t)((sine_i((uint32_t)pan + 0x40000000u) * 23170) >> 15);
     }
@@ -290,8 +298,8 @@ static void piano_note(int p, int note, int vel, int on)
     lim = (uint32_t)(((uint64_t)19000 << 32) / LP_SR);   /* partials above ~19 kHz: none */
     n_tw = 0;
     {
-        int32_t pa[PN_KMAX + 1], peak = 0, floor_a;
-        uint32_t pinc[PN_KMAX + 1];
+        int32_t *pa = pp->pa, peak = 0, floor_a;
+        uint32_t *pinc = pp->pinc;
         int kn = 0;
         for (k = 1; k <= kmax; k++) {            /* each partial's pitch and level ... */
             int32_t c8 = str8 + tune8 + PN_INH8[ni][k - 1] * m[PN_STRETCH] / 64, p8, a, board, ham, comb, tl;
@@ -306,6 +314,9 @@ static void piano_note(int p, int note, int vel, int on)
             if (comb < 4000)
                 comb = 4000;                     /* (the hammer is wide: no partial quite vanishes) */
             tl = (int32_t)(pn_exp2(tone * (p8 - 57600) / 128) >> 15);   /* TONE: +-3 dB an octave about 1 kHz, Q15 */
+            if (m[PN_LID] < 127)                 /* LID: closing it, a gentle low-pass from ~20 down to ~2 kHz */
+                tl = (int32_t)(((int64_t)tl * pn_lerp(PN_HAM, 121, p8 - (95 + m[PN_LID] * 40 / 127) * 800 + 48000, 800)
+) >> 15);
             a = (int32_t)(((int64_t)base_a * board) >> 15);
             a = (int32_t)(((int64_t)a * ham) >> 15);
             a = (int32_t)(((int64_t)a * comb) >> 15);
@@ -321,13 +332,13 @@ static void piano_note(int p, int note, int vel, int on)
         for (k = 1; k <= kn; k++) {
             int32_t a = pa[k];
             uint32_t inc = pinc[k];
-            int64_t f, sig, sigf;
+            int32_t f, sig, sigf;
             int tw;
             if (a < floor_a)
                 continue;
-            f = ((int64_t)inc * LP_SR) >> 32;
-            sigf = (f * f * 26 / 1000) * brt_q8 >> 8;   /* the higher, the faster: b3 f^2 (b3 ~ 4e-7) */
-            sig = ((int64_t)PN_SIG0[ni] * dec_q8 >> 8);
+            f = (int32_t)(((uint64_t)inc * LP_SR) >> 32);
+            sigf = (((f * f / 1000) * 26) >> 4) * brt_q8 >> 4;   /* the higher, the faster: b3 f^2 (b3 ~ 4e-7) */
+            sig = (int32_t)(PN_SIG0[ni] * dec_q8 >> 8);
             for (tw = 0; tw < (k <= PN_TWINS && prompt ? 2 : 1); tw++) {
                 pnp_t *q;
                 uint8_t h;
@@ -458,8 +469,8 @@ static void piano_render(int p, int32_t *L, int32_t *R)
         gl = v->gl;
         gr = v->gr;
         for (i = 0; i < LP_BLOCK; i++) {
-            L[i] += (vb[i] * gl) >> 14;
-            R[i] += (vb[i] * gr) >> 14;
+            L[i] += ((vb[i] >> 2) * gl) >> 12;
+            R[i] += ((vb[i] >> 2) * gr) >> 12;
         }
     }
     if (pp->nfree + pp->nfading < PN_ROOM) {    /* room for the next notes: the quietest few fade out in ~10 ms */

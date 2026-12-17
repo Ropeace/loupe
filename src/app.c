@@ -2064,10 +2064,10 @@ static void knob_turn(int k, int delta, int pick)
         } else if (k == 1) {
             static const char *const full[ENG_COUNT] = {"VA SYNTH", "DRUMS", "DX7 KEYS", "EXTERNAL", "ORGAN",
                                                         "MALLETS", "PLUCKED", "STRING MACHINE",
-                                                        "WAVETABLE"};
-            static const uint8_t order[ENG_COUNT] = {ENG_VA, ENG_DRUMS, ENG_KEYS, ENG_ORGAN,
+                                                        "WAVETABLE", "PIANO"};
+            static const uint8_t order[ENG_COUNT] = {ENG_VA, ENG_DRUMS, ENG_KEYS, ENG_PIANO, ENG_ORGAN,
                                                      ENG_MALLET, ENG_PLUCK, ENG_STRINGS,
-                                                     ENG_WAVE, ENG_EXT};   /* (EXT last) */
+                                                     ENG_WAVE, ENG_EXT};   /* (EXT last; 17 Dec: the piano by the keys) */
             int at = 0, e;
             char b[24] = "ENGINE: ";
             while (at < ENG_COUNT - 1 && order[at] != synth_engine(t))

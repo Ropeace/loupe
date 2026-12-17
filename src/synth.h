@@ -117,7 +117,7 @@ enum {
 /* the piano's: HAMMER page, STRINGS page */
 enum {
     PN_HARD, PN_STRIKE, PN_DECAY, PN_DAMP, PN_UNISON, PN_BRIGHT, PN_KNOCK, PN_VEL,
-    PN_STRETCH, PN_PROMPT, PN_SPREAD, PN_PARTS, PN_TONE, PN_RSV13, PN_TUNE, PN_VOL,
+    PN_STRETCH, PN_PROMPT, PN_SPREAD, PN_PARTS, PN_TONE, PN_LID, PN_TUNE, PN_VOL,
     PN_COUNT
 };
 
@@ -222,6 +222,8 @@ int synth_sc_pull(void);                             /* the sidechain's pull now
 int synth_track_comp(int part);                      /* the track compressor's pull now, 0..255 (UI) */
 int synth_send(int part, int which);                 /* 0 reverb, 1 delay: 0..127 */
 int synth_voices(int part);                          /* voices sounding (tests, UI) */
+int synth_piano_partials(int part);                  /* (17 Dec) a piano track's partials playing; -1: its pool is
+                                                      * inconsistent (tests) */
 int synth_bass(int part);                            /* a bass sound (the synth's first five): its keys an octave down */
 int synth_kit_hand(int part);                        /* a drum part on the PERC kit (its own key layout, app.c) */
 /* a VA voice (tests): 1 if it sounds, its note, key held, amp envelope stage, pitch now (1/16 semitone) */

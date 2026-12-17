@@ -8,7 +8,7 @@ export const CMD = { INFO: 1, READ: 2, CHUNK: 3, WRITE: 4, DATA: 5, COMMIT: 6, L
 export const STATUS = ['ok', 'empty', 'unreadable, or it failed its check', 'busy: a track is recording',
   'the flash failed', 'a bad request'];
 export const BANK = 9;                             // the patch bank's area (slots are 0..7)
-export const ENGINES = ['VA', 'DRUMS', 'KEYS', 'EXT', 'ORGAN', 'MALLET', 'PLUCK', 'STRINGS', 'WAVE'];
+export const ENGINES = ['VA', 'DRUMS', 'KEYS', 'EXT', 'ORGAN', 'MALLET', 'PLUCK', 'STRINGS', 'WAVE', 'PIANO'];
 const CHUNK = 256;
 
 export function fnv(bytes) {

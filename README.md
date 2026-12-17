@@ -38,7 +38,7 @@ The emulator runs the same C code that will run on the keyboard, compiled to Web
 - per-track quantize (grid, strength), applied without losing the played timing
 - everything played is recorded: notes, velocity, knob moves, pitch bend, mod wheel, pressure
 - sounds: drums (step 2), the VA synth (step 3), the DX7 keys (step 4), an organ, mallets, plucked strings, a
-  string machine and a wavetable synth
+  string machine, a wavetable synth and (17 Dec, on test) a modelled piano
 - the screen: main view (the selected track as a piano roll: notes on pitch rows, a drum kit as a step grid, its knob
   moves as a curve; under it the knob row, what each of the 8 knobs turns there, with where it stands; all 8 tracks
   under that as strips), sound pages (8 knobs in a row), loop, global and preset pages, pop-ups, count-in
@@ -357,11 +357,37 @@ DIGI HARP, SUB BASS, PULSE BASS.
   position while a note plays. The screen shows the bank and the wave where the position knob stands
 - each wave is kept for five octaves, with fewer harmonics higher up, so high notes do not alias; 8 voices a track
 
+## Piano (on test, 17 Dec)
+
+A modelled piano, Loupe's own code, not samples (on the engine knob after the DX7 keys). Each note is its strings'
+partials, each a sine at its own frequency fading at its own rate, set going by a felt hammer:
+
+- the strings are stiff, so each partial sits a little above k times the note, more so up high, and the tuning is
+  stretched as a tuner sets a piano (STRETCH: how much of both; `tools/gen_piano.py` works the tables out)
+- the hammer's felt hardens the faster it comes: a soft note is dark and quiet, a hard one bright (HARD the felt, VEL
+  how much velocity matters); it strikes about an eighth along the string, so the partials near 8, 16 ... are weak
+  (STRIKE moves it)
+- each note falls twice, quickly then the long aftersound (PROMPT how much is quick); the low partials' strings sit a
+  hair apart and beat (UNISON); higher partials fade sooner (BRIGHT: less so); DECAY the whole length
+- letting go brings the damper down (DAMP how fast; the bass slower); from F6 up there are none, as on a piano
+- the soundboard sends the deep bass's fundamental out weakly, as a real one does; KNOCK is the hammer's thump and the
+  action; LID softens the highs as it closes, TONE tilts the sound darker or brighter; SPREAD places low notes left
+- a track's notes share 160 partials (in the memory every track has, no more); a note starts only the partials it can
+  be heard with (fewer when soft), faded ones give their place back, and when it's busy the quietest fade out in ~10 ms
+  to make room: 16 notes at once. PARTIALS caps how many a note may take
+- presets: GRAND, MELLOW GRAND, BRIGHT GRAND, UPRIGHT, HONKY TONK. `tools/piano_demo.c` plays `tools/piano_score.py`'s
+  score through the synth into a WAV (the sound check)
+
+| Page | Knobs |
+| --- | --- |
+| HAMMER | felt, strike point, decay, dampers, unison detune, bright decay, knock, velocity |
+| STRINGS | stretch, prompt decay, stereo spread, partials, tone, lid, tune, volume |
+
 ## Layout
 
 | Path | What |
 | --- | --- |
-| `src/` | the portable core: `looper.c` (the looper), `synth.c` (the sound: `va.inc` the synth, `drums.inc` the drums, `hand.inc` the PERC kit's hand percussion, `keys.inc` the DX7 keys, `organ.inc` the organ, `mallet.inc` the mallets, `pluck.inc` the plucked strings, `strings.inc` the string machine, `wave.inc` the wavetable synth, `fx.inc` the effects), `arp.c` (arpeggiator and note repeat), `session.c` (sessions and settings), `remote.c` (the Library's link over USB), `mirror.c` (the screen for the Screen page), `app.c` (controls), `ui.c` + `gfx.c` (screen) |
+| `src/` | the portable core: `looper.c` (the looper), `synth.c` (the sound: `va.inc` the synth, `drums.inc` the drums, `hand.inc` the PERC kit's hand percussion, `keys.inc` the DX7 keys, `organ.inc` the organ, `mallet.inc` the mallets, `pluck.inc` the plucked strings, `strings.inc` the string machine, `wave.inc` the wavetable synth, `piano.inc` the piano, `fx.inc` the effects), `arp.c` (arpeggiator and note repeat), `session.c` (sessions and settings), `remote.c` (the Library's link over USB), `mirror.c` (the screen for the Screen page), `app.c` (controls), `ui.c` + `gfx.c` (screen) |
 | `web/` | the browser emulator (WebAssembly wrapper, AudioWorklet, the panel) |
 | `tests/host.c` | scripted tests of the core with screenshots and audio (`tools/test.sh`) |
 | `third_party/` | Felucca-Engines (MIT: the DSP the synth is built on), Felucca's drum voices (GPL-3.0), msfa as Felucca ported it (Apache-2.0: the keys' FM), Barlow Condensed (OFL) |
