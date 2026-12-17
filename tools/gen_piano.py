@@ -87,7 +87,7 @@ def main():
     rows.append("};")
     v = [0] + [round(1200 * math.log2(k) * 8) for k in range(1, KMAX + 1)]
     rows.append(f"static const uint16_t PN_LOGK8[PN_KMAX + 1] = {{" + ", ".join(str(x) for x in v) + "};")
-    v = [0] + [round(32767 * k ** -0.5) for k in range(1, KMAX + 1)]
+    v = [0] + [round(32767 * k ** -0.15) for k in range(1, KMAX + 1)]
     rows.append(f"static const uint16_t PN_TILT[PN_KMAX + 1] = {{" + ", ".join(str(x) for x in v) + "};")
     v = [round(32767 / (1 + 2 ** (d / 600.0))) for d in range(-6000, 6001, 100)]
     rows.append("/* the felt, by cents from its corner: -6000 .. +6000 in steps of 100 */")

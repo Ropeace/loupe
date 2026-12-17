@@ -60,7 +60,7 @@ static const xpreset_t PIANO_PRESETS[] = {
 #define PN_POOL 160              /* partials a track (the most it plays at once: its cost) */
 #define PN_NV 16                 /* notes a track (the partials are the real limit) */
 #define PN_NONE 0xFF
-#define PN_TWINS 5               /* partials 1 .. 5: a beating, quickly falling twin beside each */
+#define PN_TWINS 8               /* partials 1 .. 8: a beating, quickly falling twin beside each (18 Dec: was 5) */
 #define PN_AMIN 1000             /* a partial quieter than this (Q23 of a sine: ~ -78 dB) gives its place back */
 #define PN_ROOM 40               /* partials kept free (or fading out) for the next notes */
 typedef struct {
@@ -282,8 +282,10 @@ static void piano_note(int p, int note, int vel, int on)
     tune8 = (m[PN_TUNE] - 24) * 800;
     str8 = PN_STR8[ni] * m[PN_STRETCH] / 64;
     pitch0 = note * 800 + str8 + tune8;          /* the note, 1/8 cents above MIDI 0 */
-    fc8 = pitch0 + 9600 + h_q8 * 9600 * 26 / 2560;    /* the felt's corner: 2 .. 12 x the note ... */
-    fca8 = 53880 + h_q8 * 9600 * 22 / 2560;      /* ... and not under 400 Hz .. 1.8 kHz */
+    /* the felt's corner: its contact lasts a millisecond or two, so the partials above the first few fall away fast,
+     * more so when soft (18 Dec: was 2 .. 12 x the note, a pick more than a hammer: it sounded like the guitar) */
+    fc8 = pitch0 + 5760 + h_q8 * 9600 * 14 / 2560;    /* 1.5 x the note (soft) .. 2.5 (medium) .. 4 (hard) ... */
+    fca8 = 44281 - 3840 + h_q8 * 9600 * 16 / 2560;   /* ... and in the bass, 150 Hz .. 600 Hz */
     if (fc8 < fca8)
         fc8 = fca8;
     beta = (int32_t)(0x80000000u / (uint32_t)(65 + m[PN_STRIKE] * 50 / 127) * 10u);   /* pi / (6.5 .. 11.5) */
@@ -310,9 +312,7 @@ static void piano_note(int p, int note, int vel, int on)
             board = pn_lerp(PN_BOARD, 136, p8, 800);
             ham = pn_lerp(PN_HAM, 121, p8 - fc8 + 48000, 800);
             comb = sine_i((uint32_t)beta * (uint32_t)k);
-            comb = comb < 0 ? -comb : comb;
-            if (comb < 4000)
-                comb = 4000;                     /* (the hammer is wide: no partial quite vanishes) */
+            comb = 18022 + (((comb < 0 ? -comb : comb) * 14745) >> 15);   /* (the hammer is wide: a shallow dip) */
             tl = (int32_t)(pn_exp2(tone * (p8 - 57600) / 128) >> 15);   /* TONE: +-3 dB an octave about 1 kHz, Q15 */
             if (m[PN_LID] < 127)                 /* LID: closing it, a gentle low-pass from ~20 down to ~2 kHz */
                 tl = (int32_t)(((int64_t)tl * pn_lerp(PN_HAM, 121, p8 - (95 + m[PN_LID] * 40 / 127) * 800 + 48000, 800)
@@ -390,7 +390,7 @@ static void piano_note(int p, int note, int vel, int on)
         int32_t kn = (int32_t)(((int64_t)vg * m[PN_KNOCK]) >> 7) * 3 / 4;
         if (kn > pp->nenv)
             pp->nenv = kn;
-        pp->nk = 4 + vel / 8;                    /* brighter when hard */
+        pp->nk = 2 + vel / 24;                   /* a felt's thud, a little brighter when hard (not a pick's click) */
         pp->ns = note < 48 ? 9 : note < 72 ? 8 : 7;
         pp->nthump = note < 60 ? 24 - (note - 21) / 2 : 4;
     }
