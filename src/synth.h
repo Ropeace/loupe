@@ -19,6 +19,7 @@ enum { ENG_VA, ENG_DRUMS, ENG_KEYS, ENG_EXT,  /* (sessions keep the number: new 
        ENG_PLUCK,                /* pluck.inc: plucked strings, on the Karplus-Strong idea (9 Dec) */
        ENG_STRINGS,              /* strings.inc: a 1970s string machine: registers, ensemble, phaser (9 Dec) */
        ENG_WAVE,                 /* wave.inc: a wavetable synth: 8 banks of 8 waves, a filter, an ADSR (10 Dec) */
+       ENG_PIANO,                /* piano.inc: a modelled piano: partials, hammer, dampers (17 Dec, a sound check) */
        ENG_COUNT };
 #define ENG_X0 ENG_ORGAN         /* the engines from here on share one shape (synth.c: XENG) */
 #define XP_VOL 15                /* their VOLUME: the second page's last knob (= SP_VOL, KY_VOL) */
@@ -112,6 +113,12 @@ enum {
     WT_CUT, WT_RES, WT_FENV,     /* the low-pass; the envelope's sweep of it (+-) */
     WT_ATK, WT_DEC, WT_SUS, WT_REL, WT_VOL,
     WT_COUNT
+};
+/* the piano's: HAMMER page, STRINGS page */
+enum {
+    PN_HARD, PN_STRIKE, PN_DECAY, PN_DAMP, PN_UNISON, PN_BRIGHT, PN_KNOCK, PN_VEL,
+    PN_STRETCH, PN_PROMPT, PN_SPREAD, PN_PARTS, PN_TONE, PN_RSV13, PN_TUNE, PN_VOL,
+    PN_COUNT
 };
 
 typedef struct {

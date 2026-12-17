@@ -190,6 +190,7 @@ static inline __attribute__((always_inline)) int32_t xe_halfk(int32_t ms)    /* 
 #include "pluck.inc"
 #include "strings.inc"
 #include "wave.inc"
+#include "piano.inc"
 
 /* a part plays one engine at a time: the VA's and the keys' state share its memory */
 static union {
@@ -200,12 +201,14 @@ static union {
     pluck_part_t pluck;
     strings_part_t strings;
     wave_part_t wave;
+    piano_part_t piano;
 } eng_mem[NPART] LP_BIG;
 typedef char eng_mem_no_bigger[sizeof(organ_part_t) <= sizeof(keys_part_t)
                                && sizeof(mallet_part_t) <= sizeof(keys_part_t)
                                && sizeof(pluck_part_t) <= sizeof(keys_part_t)
                                && sizeof(strings_part_t) <= sizeof(keys_part_t)
-                               && sizeof(wave_part_t) <= sizeof(keys_part_t) ? 1 : -1];   /* (no RAM added) */
+                               && sizeof(wave_part_t) <= sizeof(keys_part_t)
+                               && sizeof(piano_part_t) <= sizeof(keys_part_t) ? 1 : -1];   /* (no RAM added) */
 static inline __attribute__((always_inline)) va_part_t *va_of(int p) { return &eng_mem[p].va; }
 static inline __attribute__((always_inline)) keys_part_t *keys_of(int p) { return &eng_mem[p].keys; }
 static inline __attribute__((always_inline)) organ_part_t *organ_of(int p) { return &eng_mem[p].organ; }
@@ -213,6 +216,7 @@ static inline __attribute__((always_inline)) mallet_part_t *mallet_of(int p) { r
 static inline __attribute__((always_inline)) pluck_part_t *pluck_of(int p) { return &eng_mem[p].pluck; }
 static inline __attribute__((always_inline)) strings_part_t *strings_of(int p) { return &eng_mem[p].strings; }
 static inline __attribute__((always_inline)) wave_part_t *wave_of(int p) { return &eng_mem[p].wave; }
+static inline __attribute__((always_inline)) piano_part_t *piano_of(int p) { return &eng_mem[p].piano; }
 
 typedef struct {
     const char *name;            /* the header's ("ORGAN") */
@@ -233,13 +237,14 @@ static const xeng_t XENG[ENG_COUNT - ENG_X0] = {
     {"STRINGS", PAGES_STRINGS, STRINGS_PRESETS, STRINGS_NPRESET, 15, strings_reset, strings_note, strings_all_off,
      strings_voices},
     {"WAVE", PAGES_WAVE, WAVE_PRESETS, WAVE_NPRESET, 10, wave_reset, wave_note, wave_all_off, wave_voices},
+    {"PIANO", PAGES_PIANO, PIANO_PRESETS, PIANO_NPRESET, 40, piano_reset, piano_note, piano_all_off, piano_voices},
 };
 #define XE(e) (&XENG[(e) - ENG_X0])
 /* (the render's way in: the pointers' targets stay in flash) */
 static void (*volatile const XRENDER[ENG_COUNT - ENG_X0])(int, int32_t *, int32_t *) = {
-    organ_render, mallet_render, pluck_render, strings_render, wave_render};
+    organ_render, mallet_render, pluck_render, strings_render, wave_render, piano_render};
 static int (*volatile const XVOICES[ENG_COUNT - ENG_X0])(int) = {organ_voices, mallet_voices, pluck_voices, strings_voices,
-                                                                  wave_voices};
+                                                                  wave_voices, piano_voices};
 
 int synth_wave_view(int p, int pos, int n, int8_t *out)
 {
