@@ -121,7 +121,9 @@ async function loadManifest() {
     $('build').textContent = "Loupe's packages aren't on this site yet.";
     return;
   }
-  try { if (main.version !== 'DEV') dev = await getJSON('firmware/dev/packages.json'); } catch (e) { /* none */ }
+  /* the development build only for whoever opens the page with ?dev (20 Dec: the release alone for everyone else) */
+  const wantDev = new URLSearchParams(location.search).has('dev');
+  try { if (wantDev && main.version !== 'DEV') dev = await getJSON('firmware/dev/packages.json'); } catch (e) { /* none */ }
   channels = [{ key: main.version === 'DEV' ? 'dev' : 'release', manifest: main, base: 'firmware/' }];
   if (dev) channels.push({ key: 'dev', manifest: dev, base: 'firmware/dev/' });
   const sel = $('channel');

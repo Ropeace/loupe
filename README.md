@@ -14,7 +14,7 @@ cable): **Connect**, then **Install Loupe**. It takes about two minutes and work
 older one: update it with M-VAVE's own updater first), from Loupe (an update keeps your songs and settings) or from
 another firmware that keeps the update path (Skiff, Felucca). The same page puts M-VAVE's firmware back: pick
 M-VAVE's unmodified V016 file (save your songs with the Library first). The page has the newest release (now 0.9
-beta) and, under **Version**, the newest development build of `main` for testing. It never writes the keyboard's
+beta); opened as install.html?dev, it also offers the newest development build of `main` under **Version**, for testing. It never writes the keyboard's
 calibration; for a complete flash backup first, and the command-line way, see
 [docs/HARDWARE.md](docs/HARDWARE.md).
 
