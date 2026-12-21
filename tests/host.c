@@ -1288,6 +1288,25 @@ int main(int argc, char **argv)
     CHECK(LP.t[0].len == LP_BAR, "the loop is one bar long");
     printf("   events: %d\n", looper_visible_count(&LP.t[0]));
     CHECK(looper_visible_count(&LP.t[0]) == 8, "four hits recorded (with their note-offs)");
+    /* (new) the playhead: whole beats on and back, the loop keeping its phase; going back stops at the start */
+    {
+        int32_t g0 = LP.gtick, len = LP.t[0].len;
+        int32_t ph0 = (int32_t)(((g0 - LP.t[0].anchor) % len + len) % len);
+        CHECK(looper_seek_ok() == 0, "the playhead can move while a loop plays");
+        looper_seek(2);
+        CHECK(LP.gtick == g0 + 2 * LP_BEAT, "the playhead moved two beats on");
+        CHECK((int32_t)(((LP.gtick - LP.t[0].anchor) % len + len) % len) == (ph0 + 2 * LP_BEAT) % len,
+              "the loop's position moved the same two beats");
+        looper_seek(-2);
+        CHECK(LP.gtick == g0, "and two beats back");
+        looper_seek(-1000);
+        CHECK(LP.gtick == 0 && LP.t[0].anchor <= LP.gtick, "going back stops at the start, the loop still playing there");
+        LP.gtick = g0;                           /* (the test's clock back where it was: the anchor moved by whole lengths) */
+        CHECK((int32_t)(((LP.gtick - LP.t[0].anchor) % len + len) % len) == ph0, "the loop's phase is as it was");
+        LP.t[0].od = 1;                          /* overdubbing: the playhead stays */
+        CHECK(looper_seek_ok() == 2, "the playhead refuses to move while recording");
+        LP.t[0].od = 0;
+    }
     {
         int ok = 1;
         for (i = 0; i < LP.t[0].nev; i++) {
