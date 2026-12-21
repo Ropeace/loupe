@@ -108,7 +108,7 @@ static void cat(char *d, const char *s, int max)
 enum {
     OP_NOTE, OP_PARAM, OP_BEND, OP_PRESS, OP_MOD, OP_REC, OP_PLAY, OP_STOP, OP_UNDO, OP_REDO, OP_CLEAR, OP_MUTE,
     OP_QUANT, OP_TEMPO, OP_LEVEL, OP_ENGINE, OP_PRESET, OP_MET, OP_CLOSEQ, OP_COUNTIN, OP_MODE, OP_FX, OP_CLICK,
-    OP_ENDREC, OP_LENGTH, OP_CLEARAUTO, OP_SWING, OP_RT, OP_CLKSRC, OP_ARP, OP_REPEAT, OP_TRANS, OP_COPY,
+    OP_ENDREC, OP_LENGTH, OP_CLEARAUTO, OP_SWING, OP_RT, OP_CLKSRC, OP_ARP, OP_REPEAT, OP_TRANS, OP_COPY, OP_SEEK,
     OP_UPATCH, OP_SCENE, OP_SCENE_CANCEL, OP_TSCENE, OP_SCENE_CLEAR, OP_SCENE_COPY, OP_SONG
 };
 typedef struct { uint8_t op, a, b, c; } cmd_t;
@@ -230,6 +230,7 @@ static void run(const cmd_t *c)
     }
     case OP_MET: LP.met_on = c->a; break;   /* (only CHORD switches it on; recording leaves it as it is) */
     case OP_CLOSEQ: LP.close_q = c->a; break;
+    case OP_SEEK: looper_seek(c->a ? -(int)c->b : (int)c->b); break;   /* (new) the playhead: a = back, b = beats */
     case OP_COUNTIN: LP.countin = c->a; break;
     case OP_MODE: LP.t[t].replace = c->b; break;
     case OP_FX: synth_set_fx(c->a, c->b); break;
@@ -2020,6 +2021,16 @@ static void knob_turn(int k, int delta, int pick)
                 APP.scale = (uint8_t)lp_clamp(APP.scale + (pick > 0 ? 1 : -1), 0, SC_COUNT - 1);
             } else if (k == 5 && pick) {
                 APP.sroot = (uint8_t)((APP.sroot + 12 + (pick > 0 ? 1 : -1)) % 12);
+            } else if (k == 6 && pick) {         /* (new) the playhead: left back, right forward; SHIFT: a bar a click */
+                int why = looper_seek_ok();
+                if (why) {
+                    toast(why == 1 ? "PLAY FIRST: THE PLAYHEAD MOVES WHILE PLAYING" : why == 2 ? "NOT WHILE RECORDING"
+                          : why == 3 ? "NOT WHILE A SCENE, THE SONG OR A STOP WAITS" : "THE CLOCK LEADS: NOT FROM HERE");
+                } else {
+                    int beats = APP.shift ? 4 : 1;
+                    APP.shift_used = 1;
+                    push(OP_SEEK, pick < 0, beats, 0);
+                }
             }
             break;
         }

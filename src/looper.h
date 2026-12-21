@@ -194,6 +194,11 @@ int looper_song_len(void);                      /* (17 Dec) the song's steps (to
 void looper_song_on(int on);                    /* on: from its first step (at once when stopped, else at the next
                                                  * bar); off: what it had waiting dropped */
 void looper_song_set(int step, int scene, int bars);   /* (a step written: heard from when it comes next) */
+/* (new) the playhead: move the play position by whole beats (negative: back), the loops keeping their phase to one
+ * another and to the grid. looper_seek_ok() says why it can't (0: it can): 1 not playing, 2 recording, 3 a scene, the
+ * song or a stop waiting, 4 following an outside clock. Going back stops at the start (tick 0). */
+int looper_seek_ok(void);
+void looper_seek(int beats);
 uint32_t looper_tick_inc(void);                 /* ticks a block, Q16 (the tempo, led or followed) */
 
 /* queries (any context) */

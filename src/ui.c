@@ -1189,8 +1189,21 @@ static void global_page2(void)
     on = k == 5;
     y = gl_row(5, 5, "KEY", on);
     gl_tab(232, y + GL_MID - 8, &FONT_M, roots[APP.sroot % 12], on ? C_ACC : APP.scale ? C_INK : C_MUTED);
-    y = gl_row(6, -1, "", 0);
-    gfx_text(10, y + GL_MID - 8, &FONT_S, APP.scale ? "THE SONG KEEPS ITS SCALE" : "TAP TEMPO: SHIFT + CHORD", C_SOFT);
+    on = k == 6;                                 /* (new) the playhead: its bar and beat; the knob moves it */
+    y = gl_row(6, 6, "PLAYHEAD", on);
+    {
+        int bar, beat;
+        if (looper_bar_beat(&bar, &beat)) {
+            char pb[16], pt[8];
+            fmt_int(pb, bar);
+            fmt_int(pt, beat);
+            scat(pb, ".");
+            scat(pb, pt);
+            gl_tab(232, y + GL_MID - 8, &FONT_S, pb, on ? C_ACC : C_INK);
+        } else {
+            gfx_text_r(232, y + GL_MID - 8, &FONT_S, "STOPPED", C_MUTED);
+        }
+    }
 }
 
 /* a slider: a 72-pixel track at x 126, filled to frac/256 (from its middle when centred) */

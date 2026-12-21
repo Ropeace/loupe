@@ -1278,6 +1278,58 @@ void looper_set_quant(int i, int on, int grid, int strength)
 }
 
 /* ---------------------------------------------------------------- block --- */
+/* (new) the playhead: move the play position by `beats` whole beats. Everything that plays is a function of the global
+ * tick, so moving that moves every loop together, by the same amount, and the metronome and bar count with it. A loop
+ * whose anchor would then lie ahead of the tick gets it moved back by whole loop lengths (its phase is the same).
+ * Refused while a take is recording (its start is a tick), while a scene, the song or a stop waits (they wait for a
+ * tick) and while an outside clock leads. */
+int looper_seek_ok(void)
+{
+    int i;
+    if (LP.xport != XP_PLAYING || LP.gtick < 0)
+        return 1;
+    if (looper_following())
+        return 4;
+    for (i = 0; i < LP_NTRK; i++) {
+        const track_lp_t *t = &LP.t[i];
+        if (t->state == TS_ARMED || t->state == TS_REC || (t->state == TS_PLAY && t->od))
+            return 2;
+    }
+    if (LP.scene_next >= 0 || LP.song.on || LP.stop_at != (int32_t)0x80000000)
+        return 3;
+    for (i = 0; i < LP_NTRK; i++)
+        if (LP.sc[i].next >= 0)
+            return 3;
+    return 0;
+}
+
+void looper_seek(int beats)
+{
+    int32_t g;
+    int i;
+    if (!beats || looper_seek_ok())
+        return;
+    g = LP.gtick + (int32_t)beats * LP_BEAT;
+    if (g < 0)
+        g = 0;
+    if (g == LP.gtick)
+        return;
+    LP.gtick = g;
+    LP.last_beat = floordiv(g, LP_BEAT);             /* no click for the beat jumped to */
+    for (i = 0; i < LP_NTRK; i++) {
+        track_lp_t *t = &LP.t[i];
+        if (!t->len)
+            continue;
+        if (t->anchor > g)
+            t->anchor -= ((t->anchor - g + t->len - 1) / t->len) * t->len;
+        out_all_off(i);                              /* what was sounding ends; the notes of the new place begin */
+        t->fresh_pass = 0;
+        fresh_until[i] = 0;
+        cursor_dirty[i] = 1;
+        chase(i, play_pos(t));                       /* the knobs where the loop has them there */
+    }
+}
+
 void looper_block(void)
 {
     int32_t g0, g1, b, from[LP_NTRK];
