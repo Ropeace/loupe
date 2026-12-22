@@ -1306,6 +1306,43 @@ int main(int argc, char **argv)
         LP.t[0].od = 1;                          /* overdubbing: the playhead stays */
         CHECK(looper_seek_ok() == 2, "the playhead refuses to move while recording");
         LP.t[0].od = 0;
+        {   /* PARA after the last sound page: the EDIT page; its knob 1 moves the playhead, the sound stays */
+            int before[256], id, same = 1, n = 0;
+            int32_t ga;
+            uint32_t t0 = looper_time_s();
+            for (id = 0; id < 256; id++)
+                before[id] = synth_param(0, id);
+            APP.page = PG_MAIN;
+            while (APP.page != PG_EDIT && n++ < 30) {
+                loupe_button(BTN_PARA, 1);
+                loupe_button(BTN_PARA, 0);
+            }
+            CHECK(APP.page == PG_EDIT, "PARA through the sound pages arrives at the EDIT page");
+            ga = LP.gtick;
+            loupe_knob(0, 2);
+            run_ms(5);
+            CHECK(LP.gtick - ga >= LP_BEAT && LP.gtick - ga < LP_BEAT + 40, "EDIT: knob 1 right moves the playhead a beat on");
+            CHECK(looper_time_s() >= t0, "the time moved on with it (or stayed)");
+            {   /* the time follows the playhead: 16 beats on is seconds more, and back again is the same time */
+                uint32_t tb = looper_time_s();
+                looper_seek(16);
+                CHECK(looper_time_s() >= tb + 3, "the time on the screen moves with the playhead (16 beats: seconds)");
+                looper_seek(-16);
+                CHECK(looper_time_s() <= tb + 1 && looper_time_s() + 1 >= tb, "and back again, the time is as it was");
+            }
+            loupe_knob(0, -2);
+            run_ms(5);
+            CHECK(LP.gtick - ga >= 0 && LP.gtick - ga < 80, "EDIT: knob 1 left moves it a beat back");
+            loupe_knob(6, 2);
+            run_ms(5);
+            for (id = 0; id < 256; id++)
+                if (synth_param(0, id) != before[id])
+                    same = 0;
+            CHECK(same, "EDIT: the other knobs change none of the sound's settings");
+            loupe_button(BTN_PARA, 1);
+            loupe_button(BTN_PARA, 0);
+            CHECK(APP.page == PG_MAIN, "PARA once more: back to the main screen");
+        }
     }
     {
         int ok = 1;
@@ -1454,6 +1491,7 @@ int main(int argc, char **argv)
     shot("10c_sound_page4");
     CHECK(APP.sound_page == 3, "the VA has four sound pages");
     loupe_button(BTN_PARA, 1); loupe_button(BTN_PARA, 0);
+    loupe_button(BTN_PARA, 1); loupe_button(BTN_PARA, 0);   /* (the EDIT page, then home) */
     CHECK(APP.page == PG_MAIN, "PARA after the last page goes home");
     loupe_button(BTN_SEQ, 1); loupe_button(BTN_SEQ, 0);
     loupe_encoder(1, 1);
@@ -1602,6 +1640,7 @@ int main(int argc, char **argv)
         run_ms(20);
         shot("17_kit_page");
         loupe_button(BTN_PARA, 1); loupe_button(BTN_PARA, 0);   /* home */
+        loupe_button(BTN_PARA, 1); loupe_button(BTN_PARA, 0);   /* (the EDIT page, then home) */
         CHECK(APP.page == PG_MAIN, "PARA twice more goes home from a drum track");
     }
     {                                            /* the closed hat chokes the open one */
@@ -1654,6 +1693,7 @@ int main(int argc, char **argv)
         printf("   swing: %d of %d notes late\n", late, on);
         CHECK(on == 16 && late == 8, "full swing moves the 8 off-beat 16ths a triplet late");
     }
+    APP.page = PG_MAIN;                     /* (the EDIT page now follows the last sound page) */
     {                                            /* a drum sound's knob, recorded as automation in an overdub */
         int k, found = 0;
         track_lp_t *t = &LP.t[0];
@@ -1979,6 +2019,7 @@ int main(int argc, char **argv)
         param_text(2, VA_DETUNE, 127, b);
         CHECK(!strcmp(b, "50ct"), "DETUNE 127 shows 50ct");
     }
+    APP.page = PG_MAIN;                     /* (the EDIT page now follows the last sound page) */
     {   /* the pages through the panel, and a knob on the OSC page recorded into the bass loop */
         int k, found = 0;
         track_lp_t *t = &LP.t[2];
@@ -2262,6 +2303,7 @@ int main(int argc, char **argv)
         run_ms(20);
         shot("23_keys_mod");
         loupe_button(BTN_PARA, 1); loupe_button(BTN_PARA, 0);
+        loupe_button(BTN_PARA, 1); loupe_button(BTN_PARA, 0);   /* (the EDIT page, then home) */
         CHECK(APP.page == PG_MAIN, "the keys have two pages");
         /* record: a 1-bar take with a knob move in it */
         loupe_pad(3, 100, 1); loupe_pad(3, 100, 0);   /* arm */
@@ -3293,6 +3335,7 @@ int main(int argc, char **argv)
         CHECK(wet > dry * 10 + 20, "reverb: SIZE makes the tail longer");
         synth_set_fx(FXG_SIZE, 64);
         synth_set_param(0, SP_SLOT0 + 1 * 8 + 7, 0);
+        APP.page = PG_MAIN;                     /* (the EDIT page now follows the last sound page) */
         /* the delay: a kick's echo a dotted eighth later, on the tempo; FEEDBACK 0: one echo */
         loupe_pad(0, 100, 1); loupe_pad(0, 100, 0);
         btn(BTN_FX);
@@ -6315,6 +6358,47 @@ int main(int argc, char **argv)
         synth_load_preset(t, p0);
         fx_dry(0);
     }
+    {   /* (new) the A-B loop, last: it changes the timeline */
+        if (LP.xport != XP_PLAYING) {
+            loupe_button(BTN_PLAY, 1); loupe_button(BTN_PLAY, 0);
+        }
+        run_ms(300);
+        APP.page = PG_EDIT;
+        APP.last_knob = 1;
+    {   /* the A-B loop: A at a beat, B three beats on; playing on, the position stays between them, wrapping */
+        int32_t gs = LP.gtick, a = (gs + LP_BEAT / 2) / LP_BEAT * LP_BEAT, b = a + 3 * LP_BEAT, lo = 1 << 30, hi = -1;
+        int k, wraps = 0, nb, ms = 0;
+        int32_t last;
+        uint32_t ta, tb;
+        CHECK(looper_ab_check(-1) == 4, "A-B: nothing to clear at first");
+        looper_ab_step(1);
+        CHECK(looper_ab_state() == 1, "A-B: knob 2 right sets A");
+        CHECK(looper_ab_check(1) == 2, "A-B: B can't come at A or before it");
+        looper_seek(3);
+        looper_ab_step(1);
+        CHECK(looper_ab_state() == 2, "A-B: knob 2 right again sets B: the loop is on");
+        looper_ab_times(&ta, &tb);
+        CHECK(tb >= ta, "A-B: the time at B is not before the time at A");
+        CHECK(looper_ab_check(1) == 3, "A-B: a loop that is set asks to be cleared first");
+        last = LP.gtick;
+        shot("EDIT_ab");
+        for (k = 0; k < 30; k++) {
+            run_ms(100);
+                    if (LP.gtick < lo)
+                lo = LP.gtick;
+            if (LP.gtick > hi)
+                hi = LP.gtick;
+            if (LP.gtick < last)
+                wraps++;
+            last = LP.gtick;
+        }
+        CHECK(lo >= a && hi <= b + 2, "A-B: the play position stays from A to B");
+        CHECK(wraps >= 1, "A-B: it went back to A at B");
+        looper_ab_step(-1);
+        CHECK(looper_ab_state() == 0, "A-B: knob 2 left clears the loop");
+        }
+    }
+
     printf("\n%s: %d failure(s), %.1f s of audio\n", fails ? "FAILED" : "PASSED", fails, (double)wav_frames / LP_SR);
     return fails ? 1 : 0;
 }
