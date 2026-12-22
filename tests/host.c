@@ -1313,11 +1313,11 @@ int main(int argc, char **argv)
             for (id = 0; id < 256; id++)
                 before[id] = synth_param(0, id);
             APP.page = PG_MAIN;
-            while (APP.page != PG_EDIT && n++ < 30) {
+            while (!APP.edit && n++ < 30) {
                 loupe_button(BTN_PARA, 1);
                 loupe_button(BTN_PARA, 0);
             }
-            CHECK(APP.page == PG_EDIT, "PARA through the sound pages arrives at the EDIT page");
+            CHECK(APP.page == PG_MAIN && APP.edit, "PARA through the sound pages: EDIT, on the main screen");
             ga = LP.gtick;
             loupe_knob(0, 2);
             run_ms(5);
@@ -1341,7 +1341,7 @@ int main(int argc, char **argv)
             CHECK(same, "EDIT: the other knobs change none of the sound's settings");
             loupe_button(BTN_PARA, 1);
             loupe_button(BTN_PARA, 0);
-            CHECK(APP.page == PG_MAIN, "PARA once more: back to the main screen");
+            CHECK(APP.page == PG_MAIN && !APP.edit, "PARA once more: EDIT off, the main screen as before");
         }
     }
     {
@@ -1693,7 +1693,8 @@ int main(int argc, char **argv)
         printf("   swing: %d of %d notes late\n", late, on);
         CHECK(on == 16 && late == 8, "full swing moves the 8 off-beat 16ths a triplet late");
     }
-    APP.page = PG_MAIN;                     /* (the EDIT page now follows the last sound page) */
+    APP.page = PG_MAIN;                     /* (EDIT now follows the last sound page) */
+    APP.edit = 0;
     {                                            /* a drum sound's knob, recorded as automation in an overdub */
         int k, found = 0;
         track_lp_t *t = &LP.t[0];
@@ -2019,7 +2020,8 @@ int main(int argc, char **argv)
         param_text(2, VA_DETUNE, 127, b);
         CHECK(!strcmp(b, "50ct"), "DETUNE 127 shows 50ct");
     }
-    APP.page = PG_MAIN;                     /* (the EDIT page now follows the last sound page) */
+    APP.page = PG_MAIN;                     /* (EDIT now follows the last sound page) */
+    APP.edit = 0;
     {   /* the pages through the panel, and a knob on the OSC page recorded into the bass loop */
         int k, found = 0;
         track_lp_t *t = &LP.t[2];
@@ -2277,6 +2279,7 @@ int main(int argc, char **argv)
         synth_note(3, 60, 0, 0);
         run_ms(1500);
     }
+    APP.edit = 0;                                /* (EDIT now follows the last sound page) */
     {   /* the pages, the engine knob, and a keys knob recorded */
         int k, found = 0;
         track_lp_t *t = &LP.t[3];
@@ -3335,7 +3338,8 @@ int main(int argc, char **argv)
         CHECK(wet > dry * 10 + 20, "reverb: SIZE makes the tail longer");
         synth_set_fx(FXG_SIZE, 64);
         synth_set_param(0, SP_SLOT0 + 1 * 8 + 7, 0);
-        APP.page = PG_MAIN;                     /* (the EDIT page now follows the last sound page) */
+        APP.page = PG_MAIN;                     /* (EDIT now follows the last sound page) */
+    APP.edit = 0;
         /* the delay: a kick's echo a dotted eighth later, on the tempo; FEEDBACK 0: one echo */
         loupe_pad(0, 100, 1); loupe_pad(0, 100, 0);
         btn(BTN_FX);
@@ -5750,6 +5754,7 @@ int main(int argc, char **argv)
             lit[k] = count_in(k * 30, 114, k * 30 + 30, 129, is_acc); txt[k] = count_in(k * 30, 114, k * 30 + 30, 129, is_grey); \
             nl += lit[k] > 0; nt += txt[k] > 0; } } while (0)
         APP.page = PG_MAIN;
+        APP.edit = 0;
         APP.sel = 2;
         synth_set_engine(2, ENG_VA);
         APP.pop_until = 0;
@@ -6363,7 +6368,8 @@ int main(int argc, char **argv)
             loupe_button(BTN_PLAY, 1); loupe_button(BTN_PLAY, 0);
         }
         run_ms(300);
-        APP.page = PG_EDIT;
+        APP.page = PG_MAIN;
+        APP.edit = 1;
         APP.last_knob = 1;
     {   /* the A-B loop: A at a beat, B three beats on; playing on, the position stays between them, wrapping */
         int32_t gs = LP.gtick, a = (gs + LP_BEAT / 2) / LP_BEAT * LP_BEAT, b = a + 3 * LP_BEAT, lo = 1 << 30, hi = -1;
