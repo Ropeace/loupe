@@ -7,7 +7,7 @@
 #include "session.h"
 #include "synth.h"
 
-enum { PG_MAIN, PG_SOUND, PG_LOOP, PG_GLOBAL, PG_PATCH, PG_FX, PG_SESSION, PG_ARP, PG_CPU, PG_SAVEAS, PG_SONG, PG_EDIT };   /* PG_CPU: SHIFT + FADER BANK;
+enum { PG_MAIN, PG_SOUND, PG_LOOP, PG_GLOBAL, PG_PATCH, PG_FX, PG_SESSION, PG_ARP, PG_CPU, PG_SAVEAS, PG_SONG };   /* PG_CPU: SHIFT + FADER BANK;
                                                                                         * PG_SAVEAS: SHIFT + PATCH */
 enum { SM_SAVE, SM_LOAD, SM_DELETE, SM_SETUPS, SM_LAST };   /* (SM_LAST, 17 Dec: the last jam) */
 enum { VC_SOFT, VC_NORMAL, VC_HARD, VC_FIXED, VC_COUNT };   /* (17 Dec) velocity curves */
@@ -67,6 +67,7 @@ typedef struct {
     slot_info_t slots[LP_SLOTS];
     uint8_t theme;               /* the accent colour (THEME_*), a device setting */
     uint8_t usb_click;           /* the metronome on USB audio too (GLOBE knob 5; a device setting; 12 Dec) */
+    uint8_t edit;                /* (new) EDIT: the main screen stays, its eight knobs edit the loops (PARA after the last sound page) */
     uint8_t gpage;               /* (17 Dec) the GLOBE page shown: 0 the first, 1 the second (GLOBE again) */
     uint8_t vel_keys, vel_pads;  /* the keys' and the pads' velocity curve (VC_*; device settings) */
     uint8_t vel_fixed;           /* the velocity of VC_FIXED, 1..127 */

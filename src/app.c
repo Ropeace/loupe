@@ -1653,14 +1653,16 @@ void loupe_button(int id, int down)
             APP.dirty = 1;
         } else if (s) {
             copy_start();
-        } else if (APP.page == PG_EDIT) {        /* (new) EDIT comes after the last sound page, then the main screen */
-            APP.page = PG_MAIN;
+        } else if (APP.page == PG_MAIN && APP.edit) {   /* (new) EDIT on: PARA leaves it */
+            APP.edit = 0;
         } else if (APP.page != PG_SOUND) {
             APP.page = PG_SOUND;
             APP.sound_page = 0;
-        } else if (++APP.sound_page >= synth_npages(t)) {
+            APP.edit = 0;
+        } else if (++APP.sound_page >= synth_npages(t)) {   /* after the last sound page: EDIT, on the main screen */
             APP.sound_page = 0;
-            APP.page = PG_EDIT;
+            APP.page = PG_MAIN;
+            APP.edit = 1;
         }
         APP.dirty = 1;
         break;
@@ -1962,7 +1964,7 @@ static void knob_turn(int k, int delta, int pick)
         return;
     }
     APP.last_knob = (uint8_t)k;
-    if (APP.page == PG_EDIT) {                   /* (new) EDIT: knob 1 the playhead, the rest not built yet */
+    if (APP.page == PG_MAIN && APP.edit) {       /* (new) EDIT: knob 1 the playhead, knob 2 the A-B loop, the rest not built yet */
         if (k == 0)
             playhead_turn(pick);
         else if (k == 1)
@@ -2629,7 +2631,7 @@ int loupe_led(int b)
     case BTN_REC: return rec || (armed && blink(400));
     case BTN_CHORD: return LP.met_on;
     case BTN_BT: return APP.shift;
-    case BTN_PARA: return APP.page == PG_SOUND || APP.page == PG_EDIT;
+    case BTN_PARA: return APP.page == PG_SOUND || (APP.page == PG_MAIN && APP.edit);
     case BTN_SEQ: return APP.page == PG_LOOP;
     case BTN_GLOBE: return APP.page == PG_GLOBAL || APP.page == PG_SESSION;
     case BTN_PATCH: return APP.page == PG_PATCH || APP.page == PG_SAVEAS;

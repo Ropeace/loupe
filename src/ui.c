@@ -92,7 +92,11 @@ static void main_header(void)
         scat(b, " BPM");
     }
     gfx_text(23, 0, &FONT_M, b, C_ACC_INK);
-    for (i = 0; i < 4; i++) {                     /* the beat dots */
+    if (APP.edit) {                               /* (new) EDIT: the knobs edit the loops (the beat dots make room) */
+        gfx_round(97, 3, 52, 14, 3, C_ACC_INK);
+        gfx_text_c(123, 2, &FONT_S, "EDIT", C_ACC);
+    }
+    for (i = 0; i < 4 && !APP.edit; i++) {        /* the beat dots */
         int cx = 101 + i * 12;
         if (playing && LP.xport == XP_PLAYING && beat == i + 1)
             gfx_disc(cx, 10, 4, C_ACC_INK);
@@ -881,64 +885,6 @@ static int sound_pictures(int t, int n)
     }
 #undef P
     return 0;
-}
-
-/* (new) the EDIT page: PARA after the last sound page. Its eight knobs are for editing the loops, not the sound.
- * Knob 1 moves the playhead; the others are named and wait to be built. */
-static void edit_page(void)
-{
-    static const char *const names[8] = {"HEAD", "A-B", "SEL", "COPY", "PITCH", "FX 1", "FX 2", "FX 3"};
-    static const char *const long_names[8] = {"PLAYHEAD", "LOOP A-B", "SELECT PART", "COPY PART", "PITCH OF TRACK",
-                                              "EFFECT 1", "EFFECT 2", "EFFECT 3"};
-    cell_t c[8];
-    char title[24], num[4], tm[16], d[8], ab[28];
-    uint32_t sec = looper_time_s();
-    int i, k = APP.last_knob & 7;
-    for (i = 0; i < 8; i++) {
-        c[i].label = names[i];
-        c[i].value[0] = 0;
-        c[i].frac = -1;
-        if (i > 1)
-            scat(c[i].value, "SOON");
-    }
-    {                                            /* knob 2: the A-B loop: OFF, A (set), ON; its times in the large readout */
-        int st = looper_ab_state();
-        uint32_t ta, tb;
-        char x[12];
-        looper_ab_times(&ta, &tb);
-        scat(c[1].value, st == 2 ? "ON" : st == 1 ? "A" : "OFF");
-        ab[0] = 0;
-        if (st) {
-            scat(ab, st == 1 ? "A " : "");
-            fmt_mss(x, ta);
-            scat(ab, x);
-            if (st == 2) {
-                scat(ab, "-");
-                fmt_mss(x, tb);
-                scat(ab, x);
-            }
-        } else {
-            scat(ab, "OFF");
-        }
-    }
-    tm[0] = 0;                                   /* the playhead's value: the time, m:ss */
-    if (LP.xport == XP_PLAYING) {
-        fmt_int(d, (int)(sec / 60));
-        scat(tm, d);
-        scat(tm, ":");
-        if (sec % 60 < 10)
-            scat(tm, "0");
-        fmt_int(d, (int)(sec % 60));
-        scat(tm, d);
-    } else {
-        scat(tm, "STOP");
-    }
-    scat(c[0].value, tm);
-    title[0] = 0;
-    fmt_int(num, APP.sel + 1);
-    scat(title, "EDIT - TRACK ");
-    scat(title, num);
-    knob_page(title, "EDIT", c, long_names[k], k == 0 ? tm : k == 1 ? ab : "NOT BUILT YET", -1, "< SOUND", "MAIN >", 0, 0);
 }
 
 static void ext_sound_page(int t, int n);
@@ -2503,6 +2449,17 @@ static void knob_names(void)
     if (gfx_band_y1() <= KR_Y || gfx_band_y0() >= KR_Y + KR_H)
         return;
     gfx_fill(0, KR_Y, SCR_W, KR_H, C_BG);
+    if (APP.edit) {                              /* (new) EDIT: what each knob edits; the A-B loop shows its state */
+        static const char *const en[8] = {"HEAD", "A-B", "SEL", "COPY", "PITCH", "FX1", "FX2", "FX3"};
+        for (i = 0; i < 8; i++) {
+            int x = i * 30, act = APP.pop_until && i == APP.pop_knob, ab = i == 1 ? looper_ab_state() : 0;
+            gfx_text_c(x + 15, KR_Y - 3, &FONT_S, en[i], act || ab == 2 ? C_ACC : i > 1 ? C_MUTED : C_SOFT);
+            gfx_fill(x + 4, KR_Y + KR_H - 3, 22, 2, C_LANE);
+            if (ab)
+                gfx_fill(x + 4, KR_Y + KR_H - 3, ab == 2 ? 22 : 11, 2, C_ACC);
+        }
+        return;
+    }
     for (i = 0; i < 8; i++) {
         const pdesc_t *d = &pg->p[i];
         int x = i * 30, act = APP.pop_until && i == APP.pop_knob, f;
@@ -2774,7 +2731,6 @@ void ui_draw(void)
     switch (APP.page) {
     case PG_SOUND: sound_page(); break;
     case PG_LOOP: loop_page(); break;
-    case PG_EDIT: edit_page(); break;
     case PG_GLOBAL: if (APP.gpage) global_page2(); else global_page(); break;
     case PG_SONG: song_page(); break;
     case PG_PATCH: patch_page(); break;
