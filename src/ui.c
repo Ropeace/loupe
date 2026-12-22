@@ -103,10 +103,24 @@ static void main_header(void)
     }
     x = 236;
     if (playing && LP.xport == XP_PLAYING) {
-        fmt_int(b, bar);
-        {
-            char t[16] = "BAR ";
-            scat(t, b);
+        {                                        /* (new) the time played, m:ss (h:mm:ss from an hour), not the bar */
+            char t[16], d[8];
+            uint32_t sec = looper_time_s(), h = sec / 3600, m = (sec / 60) % 60, sc = sec % 60;
+            t[0] = 0;
+            if (h) {
+                fmt_int(d, (int)h);
+                scat(t, d);
+                scat(t, ":");
+                if (m < 10)
+                    scat(t, "0");
+            }
+            fmt_int(d, (int)m);
+            scat(t, d);
+            scat(t, ":");
+            if (sc < 10)
+                scat(t, "0");
+            fmt_int(d, (int)sc);
+            scat(t, d);
             gfx_text_r(x, 0, &FONT_M, t, C_ACC_INK);
             x -= gfx_text_w(&FONT_M, t) + 6;
         }
@@ -869,6 +883,64 @@ static int sound_pictures(int t, int n)
     return 0;
 }
 
+/* (new) the EDIT page: PARA after the last sound page. Its eight knobs are for editing the loops, not the sound.
+ * Knob 1 moves the playhead; the others are named and wait to be built. */
+static void edit_page(void)
+{
+    static const char *const names[8] = {"HEAD", "A-B", "SEL", "COPY", "PITCH", "FX 1", "FX 2", "FX 3"};
+    static const char *const long_names[8] = {"PLAYHEAD", "LOOP A-B", "SELECT PART", "COPY PART", "PITCH OF TRACK",
+                                              "EFFECT 1", "EFFECT 2", "EFFECT 3"};
+    cell_t c[8];
+    char title[24], num[4], tm[16], d[8], ab[28];
+    uint32_t sec = looper_time_s();
+    int i, k = APP.last_knob & 7;
+    for (i = 0; i < 8; i++) {
+        c[i].label = names[i];
+        c[i].value[0] = 0;
+        c[i].frac = -1;
+        if (i > 1)
+            scat(c[i].value, "SOON");
+    }
+    {                                            /* knob 2: the A-B loop: OFF, A (set), ON; its times in the large readout */
+        int st = looper_ab_state();
+        uint32_t ta, tb;
+        char x[12];
+        looper_ab_times(&ta, &tb);
+        scat(c[1].value, st == 2 ? "ON" : st == 1 ? "A" : "OFF");
+        ab[0] = 0;
+        if (st) {
+            scat(ab, st == 1 ? "A " : "");
+            fmt_mss(x, ta);
+            scat(ab, x);
+            if (st == 2) {
+                scat(ab, "-");
+                fmt_mss(x, tb);
+                scat(ab, x);
+            }
+        } else {
+            scat(ab, "OFF");
+        }
+    }
+    tm[0] = 0;                                   /* the playhead's value: the time, m:ss */
+    if (LP.xport == XP_PLAYING) {
+        fmt_int(d, (int)(sec / 60));
+        scat(tm, d);
+        scat(tm, ":");
+        if (sec % 60 < 10)
+            scat(tm, "0");
+        fmt_int(d, (int)(sec % 60));
+        scat(tm, d);
+    } else {
+        scat(tm, "STOP");
+    }
+    scat(c[0].value, tm);
+    title[0] = 0;
+    fmt_int(num, APP.sel + 1);
+    scat(title, "EDIT - TRACK ");
+    scat(title, num);
+    knob_page(title, "EDIT", c, long_names[k], k == 0 ? tm : k == 1 ? ab : "NOT BUILT YET", -1, "< SOUND", "MAIN >", 0, 0);
+}
+
 static void ext_sound_page(int t, int n);
 
 static void sound_page(void)
@@ -1189,21 +1261,8 @@ static void global_page2(void)
     on = k == 5;
     y = gl_row(5, 5, "KEY", on);
     gl_tab(232, y + GL_MID - 8, &FONT_M, roots[APP.sroot % 12], on ? C_ACC : APP.scale ? C_INK : C_MUTED);
-    on = k == 6;                                 /* (new) the playhead: its bar and beat; the knob moves it */
-    y = gl_row(6, 6, "PLAYHEAD", on);
-    {
-        int bar, beat;
-        if (looper_bar_beat(&bar, &beat)) {
-            char pb[16], pt[8];
-            fmt_int(pb, bar);
-            fmt_int(pt, beat);
-            scat(pb, ".");
-            scat(pb, pt);
-            gl_tab(232, y + GL_MID - 8, &FONT_S, pb, on ? C_ACC : C_INK);
-        } else {
-            gfx_text_r(232, y + GL_MID - 8, &FONT_S, "STOPPED", C_MUTED);
-        }
-    }
+    y = gl_row(6, -1, "", 0);
+    gfx_text(10, y + GL_MID - 8, &FONT_S, APP.scale ? "THE SONG KEEPS ITS SCALE" : "TAP TEMPO: SHIFT + CHORD", C_SOFT);
 }
 
 /* a slider: a 72-pixel track at x 126, filled to frac/256 (from its middle when centred) */
@@ -2715,6 +2774,7 @@ void ui_draw(void)
     switch (APP.page) {
     case PG_SOUND: sound_page(); break;
     case PG_LOOP: loop_page(); break;
+    case PG_EDIT: edit_page(); break;
     case PG_GLOBAL: if (APP.gpage) global_page2(); else global_page(); break;
     case PG_SONG: song_page(); break;
     case PG_PATCH: patch_page(); break;
