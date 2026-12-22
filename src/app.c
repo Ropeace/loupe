@@ -66,6 +66,32 @@ static void scopy(char *d, const char *s, int max)
     d[i] = 0;
 }
 
+void fmt_mss(char *out, uint32_t sec)
+{
+    char d[12];
+    uint32_t h = sec / 3600, m = (sec / 60) % 60, sc = sec % 60;
+    int n = 0, i;
+    out[0] = 0;
+    if (h) {
+        fmt_int(d, (int)h);
+        for (i = 0; d[i]; i++)
+            out[n++] = d[i];
+        out[n++] = ':';
+        if (m < 10)
+            out[n++] = '0';
+    }
+    fmt_int(d, (int)m);
+    for (i = 0; d[i]; i++)
+        out[n++] = d[i];
+    out[n++] = ':';
+    if (sc < 10)
+        out[n++] = '0';
+    fmt_int(d, (int)sc);
+    for (i = 0; d[i]; i++)
+        out[n++] = d[i];
+    out[n] = 0;
+}
+
 void fmt_int(char *out, int v)
 {
     char tmp[12];
@@ -108,7 +134,7 @@ static void cat(char *d, const char *s, int max)
 enum {
     OP_NOTE, OP_PARAM, OP_BEND, OP_PRESS, OP_MOD, OP_REC, OP_PLAY, OP_STOP, OP_UNDO, OP_REDO, OP_CLEAR, OP_MUTE,
     OP_QUANT, OP_TEMPO, OP_LEVEL, OP_ENGINE, OP_PRESET, OP_MET, OP_CLOSEQ, OP_COUNTIN, OP_MODE, OP_FX, OP_CLICK,
-    OP_ENDREC, OP_LENGTH, OP_CLEARAUTO, OP_SWING, OP_RT, OP_CLKSRC, OP_ARP, OP_REPEAT, OP_TRANS, OP_COPY, OP_SEEK,
+    OP_ENDREC, OP_LENGTH, OP_CLEARAUTO, OP_SWING, OP_RT, OP_CLKSRC, OP_ARP, OP_REPEAT, OP_TRANS, OP_COPY, OP_SEEK, OP_AB,
     OP_UPATCH, OP_SCENE, OP_SCENE_CANCEL, OP_TSCENE, OP_SCENE_CLEAR, OP_SCENE_COPY, OP_SONG
 };
 typedef struct { uint8_t op, a, b, c; } cmd_t;
@@ -230,6 +256,7 @@ static void run(const cmd_t *c)
     }
     case OP_MET: LP.met_on = c->a; break;   /* (only CHORD switches it on; recording leaves it as it is) */
     case OP_CLOSEQ: LP.close_q = c->a; break;
+    case OP_AB: looper_ab_step(c->a ? -1 : 1); break;                 /* (new) the A-B loop: a = clear */
     case OP_SEEK: looper_seek(c->a ? -(int)c->b : (int)c->b); break;   /* (new) the playhead: a = back, b = beats */
     case OP_COUNTIN: LP.countin = c->a; break;
     case OP_MODE: LP.t[t].replace = c->b; break;
@@ -1626,12 +1653,14 @@ void loupe_button(int id, int down)
             APP.dirty = 1;
         } else if (s) {
             copy_start();
+        } else if (APP.page == PG_EDIT) {        /* (new) EDIT comes after the last sound page, then the main screen */
+            APP.page = PG_MAIN;
         } else if (APP.page != PG_SOUND) {
             APP.page = PG_SOUND;
             APP.sound_page = 0;
         } else if (++APP.sound_page >= synth_npages(t)) {
             APP.sound_page = 0;
-            APP.page = PG_MAIN;
+            APP.page = PG_EDIT;
         }
         APP.dirty = 1;
         break;
@@ -1865,6 +1894,50 @@ static int notch(int k, int delta)
     return n;
 }
 
+/* (new) the playhead knob: left back, right forward, a beat a click (SHIFT: a bar). It is knob 7 on the main screen
+ * (and on the second GLOBE page); the looper says when it can't move (looper_seek_ok) */
+static void playhead_turn(int pick)
+{
+    int why, beats;
+    char b[16];
+    if (!pick)
+        return;
+    why = looper_seek_ok();
+    if (why) {
+        toast(why == 1 ? "PLAY FIRST: THE PLAYHEAD MOVES WHILE PLAYING" : why == 2 ? "NOT WHILE RECORDING"
+              : why == 3 ? "NOT WHILE A SCENE, THE SONG OR A STOP WAITS" : "THE CLOCK LEADS: NOT FROM HERE");
+        return;
+    }
+    beats = APP.shift ? 4 : 1;
+    APP.shift_used = 1;
+    push(OP_SEEK, pick < 0, beats, 0);
+    b[0] = pick < 0 ? '-' : '+';
+    b[1] = '1';
+    b[2] = ' ';
+    scopy(b + 3, beats == 4 ? "BAR" : "BEAT", sizeof b - 3);
+    pop("PLAYHEAD", b, -1);
+    APP.pop_knob = 6;                            /* (the knob row lights its name) */
+    APP.dirty = 1;
+}
+
+/* (new) the A-B loop knob: right sets A, then B (at the nearest beat of the play position); left clears it */
+static void ab_turn(int pick)
+{
+    int why, dir;
+    if (!pick)
+        return;
+    dir = pick > 0 ? 1 : -1;
+    why = looper_ab_check(dir);
+    if (why) {
+        toast(why == 1 ? "PLAY FIRST: SET THE LOOP WHILE PLAYING" : why == 2 ? "B MUST COME AFTER A"
+              : why == 3 ? "LOOP SET: TURN LEFT TO CLEAR IT" : "NO LOOP TO CLEAR");
+        return;
+    }
+    push(OP_AB, dir < 0, 0, 0);
+    toast(dir < 0 ? "LOOP A-B OFF" : looper_ab_state() == 0 ? "A SET: TURN RIGHT AT B" : "LOOP A-B ON");
+    APP.dirty = 1;
+}
+
 /* pick: the choices to move (a list, a switch); delta: the steps, for a setting */
 static void knob_turn(int k, int delta, int pick)
 {
@@ -1889,6 +1962,15 @@ static void knob_turn(int k, int delta, int pick)
         return;
     }
     APP.last_knob = (uint8_t)k;
+    if (APP.page == PG_EDIT) {                   /* (new) EDIT: knob 1 the playhead, the rest not built yet */
+        if (k == 0)
+            playhead_turn(pick);
+        else if (k == 1)
+            ab_turn(pick);
+        else if (pick)
+            toast("EDIT: THIS KNOB IS NOT BUILT YET");
+        return;
+    }
     switch (APP.page) {
     case PG_MAIN:
     case PG_SOUND:
@@ -2021,16 +2103,6 @@ static void knob_turn(int k, int delta, int pick)
                 APP.scale = (uint8_t)lp_clamp(APP.scale + (pick > 0 ? 1 : -1), 0, SC_COUNT - 1);
             } else if (k == 5 && pick) {
                 APP.sroot = (uint8_t)((APP.sroot + 12 + (pick > 0 ? 1 : -1)) % 12);
-            } else if (k == 6 && pick) {         /* (new) the playhead: left back, right forward; SHIFT: a bar a click */
-                int why = looper_seek_ok();
-                if (why) {
-                    toast(why == 1 ? "PLAY FIRST: THE PLAYHEAD MOVES WHILE PLAYING" : why == 2 ? "NOT WHILE RECORDING"
-                          : why == 3 ? "NOT WHILE A SCENE, THE SONG OR A STOP WAITS" : "THE CLOCK LEADS: NOT FROM HERE");
-                } else {
-                    int beats = APP.shift ? 4 : 1;
-                    APP.shift_used = 1;
-                    push(OP_SEEK, pick < 0, beats, 0);
-                }
             }
             break;
         }
@@ -2557,7 +2629,7 @@ int loupe_led(int b)
     case BTN_REC: return rec || (armed && blink(400));
     case BTN_CHORD: return LP.met_on;
     case BTN_BT: return APP.shift;
-    case BTN_PARA: return APP.page == PG_SOUND;
+    case BTN_PARA: return APP.page == PG_SOUND || APP.page == PG_EDIT;
     case BTN_SEQ: return APP.page == PG_LOOP;
     case BTN_GLOBE: return APP.page == PG_GLOBAL || APP.page == PG_SESSION;
     case BTN_PATCH: return APP.page == PG_PATCH || APP.page == PG_SAVEAS;

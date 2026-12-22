@@ -197,6 +197,13 @@ void looper_song_set(int step, int scene, int bars);   /* (a step written: heard
 /* (new) the playhead: move the play position by whole beats (negative: back), the loops keeping their phase to one
  * another and to the grid. looper_seek_ok() says why it can't (0: it can): 1 not playing, 2 recording, 3 a scene, the
  * song or a stop waiting, 4 following an outside clock. Going back stops at the start (tick 0). */
+/* (new) the A-B loop (EDIT, knob 2): turn right to set A, again for B; left clears it. looper_ab_check says why a step
+ * can't be made: 1 not playing, 2 B must come after A, 3 set already, 4 nothing to clear */
+int looper_ab_state(void);                       /* 0 off, 1 A set, 2 on */
+void looper_ab_times(uint32_t *a, uint32_t *b);  /* the time at A and at B, seconds */
+int looper_ab_check(int dir);
+void looper_ab_step(int dir);
+uint32_t looper_time_s(void);                    /* (new) seconds played since the start */
 int looper_seek_ok(void);
 void looper_seek(int beats);
 uint32_t looper_tick_inc(void);                 /* ticks a block, Q16 (the tempo, led or followed) */

@@ -16,6 +16,10 @@ const char *const QG_NAME[QG_COUNT] = {"1/8", "1/16", "1/32", "1/8T", "1/16T"};
 #define LANE_BYTES ((LN_COUNT + 7) / 8)
 
 static uint32_t tick_inc;        /* ticks a block, Q16 */
+static uint8_t ab_state;         /* (new) the A-B loop: 0 off, 1 A set, 2 on */
+static int32_t ab_a, ab_b;       /* its points, ticks (whole beats) */
+static uint32_t ab_a_s, ab_b_s;  /* and the time at each, seconds, for the screen */
+static uint32_t time_smp;        /* (new) samples played since the start, for the time on the screen (the playhead moves it too) */
 static int16_t hdelta[LP_NTRK][128];   /* quantize shift of each held note's note-on (for its note-off) */
 static uint8_t fresh_until[LP_NTRK];   /* cycle at which fresh_pass stops mattering */
 static uint8_t cursor_dirty[LP_NTRK];
@@ -762,6 +766,7 @@ void looper_init(void)
         LP.song.bars[i] = 4;
     }
     LP.song.step = -1;
+    ab_state = 0;
     looper_set_tempo(1200);
 }
 
@@ -773,6 +778,7 @@ static void start_transport(int countin)
     clk_start = !countin && LP.clock_src == CLK_INT;   /* with a count-in, Start goes out as it reaches tick 0 */
     LP.gtick = countin ? -LP_BAR : 0;
     LP.gfrac = 0;
+    time_smp = 0;
     LP.xport = countin ? XP_COUNTIN : XP_PLAYING;
     LP.last_beat = floordiv(LP.gtick, LP_BEAT) - 1;
     LP.stop_at = (int32_t)0x80000000;
@@ -1303,17 +1309,16 @@ int looper_seek_ok(void)
     return 0;
 }
 
-void looper_seek(int beats)
+/* samples a number of ticks last, at this tempo */
+static int64_t ticks_smp(int32_t dt) { return ((int64_t)dt * (int64_t)((uint32_t)(LP_BLOCK << 24) / tick_inc)) >> 8; }   /* (no 64-bit divide) */
+
+/* the play position to tick g: the time moves as far, every loop goes on from its place there (an anchor that would lie
+ * ahead of g is moved back by whole loop lengths: the phase is the same), what sounded ends */
+static void move_to(int32_t g)
 {
-    int32_t g;
     int i;
-    if (!beats || looper_seek_ok())
-        return;
-    g = LP.gtick + (int32_t)beats * LP_BEAT;
-    if (g < 0)
-        g = 0;
-    if (g == LP.gtick)
-        return;
+    int64_t nt = (int64_t)time_smp + ticks_smp(g - LP.gtick);
+    time_smp = nt < 0 ? 0 : (uint32_t)nt;
     LP.gtick = g;
     LP.last_beat = floordiv(g, LP_BEAT);             /* no click for the beat jumped to */
     for (i = 0; i < LP_NTRK; i++) {
@@ -1327,6 +1332,71 @@ void looper_seek(int beats)
         fresh_until[i] = 0;
         cursor_dirty[i] = 1;
         chase(i, play_pos(t));                       /* the knobs where the loop has them there */
+    }
+}
+
+void looper_seek(int beats)
+{
+    int32_t g;
+    if (!beats || looper_seek_ok())
+        return;
+    g = LP.gtick + (int32_t)beats * LP_BEAT;
+    if (g < 0)
+        g = 0;
+    if (g == LP.gtick)
+        return;
+    move_to(g);
+}
+
+/* (new) the A-B loop: A and B are whole beats of the play position. While it is on and the play position reaches B, it
+ * goes back to A (by B - A, so every loop keeps its phase). The time on the screen goes back with it. It doesn't wrap
+ * while a take is recording, a scene, the song or a stop waits, or an outside clock leads: it plays on past B then. */
+int looper_ab_state(void) { return ab_state; }
+
+void looper_ab_times(uint32_t *a, uint32_t *b)
+{
+    *a = ab_a_s;
+    *b = ab_b_s;
+}
+
+/* why a step can't be made (0: it can): 1 not playing, 2 B must come after A, 3 set already (turn left to clear),
+ * 4 nothing to clear. dir > 0 sets the next point (A, then B), dir < 0 clears the loop */
+int looper_ab_check(int dir)
+{
+    int32_t snap;
+    if (dir < 0)
+        return ab_state ? 0 : 4;
+    if (ab_state == 2)
+        return 3;
+    if (LP.xport != XP_PLAYING || LP.gtick < 0)
+        return 1;
+    snap = floordiv(LP.gtick + LP_BEAT / 2, LP_BEAT) * LP_BEAT;      /* the nearest beat */
+    if (ab_state == 1 && snap <= ab_a)
+        return 2;
+    return 0;
+}
+
+void looper_ab_step(int dir)
+{
+    int32_t snap;
+    int64_t st;
+    if (looper_ab_check(dir))
+        return;
+    if (dir < 0) {
+        ab_state = 0;
+        return;
+    }
+    snap = floordiv(LP.gtick + LP_BEAT / 2, LP_BEAT) * LP_BEAT;
+    st = (int64_t)time_smp + ticks_smp(snap - LP.gtick);
+    st = st < 0 ? 0 : (int64_t)((uint32_t)st / LP_SR);
+    if (ab_state == 0) {
+        ab_a = snap;
+        ab_a_s = (uint32_t)st;
+        ab_state = 1;
+    } else {
+        ab_b = snap;
+        ab_b_s = (uint32_t)st;
+        ab_state = 2;
     }
 }
 
@@ -1345,6 +1415,8 @@ void looper_block(void)
         }
         return;
     }
+    if (ab_state == 2 && LP.gtick >= ab_b && !looper_seek_ok())   /* (new) the A-B loop: back to A */
+        move_to(ab_a + modp(LP.gtick - ab_a, ab_b - ab_a));
     g0 = LP.gtick;
     LP.gfrac += tick_inc;
     LP.gtick += (int32_t)(LP.gfrac >> 16);
@@ -1359,6 +1431,8 @@ void looper_block(void)
             LP.gfrac = 0xFFFFu;
         }
     }
+    if (LP.gtick >= 0 && LP.xport == XP_PLAYING)
+        time_smp += LP_BLOCK;
     g1 = LP.gtick;
     if (LP.clock_src == CLK_INT) {                   /* master: a clock every 20 ticks, Start at tick 0 */
         int32_t c = floordiv(g0, 20) + 1, e = floordiv(g1, 20);
@@ -1417,6 +1491,9 @@ void looper_block(void)
 }
 
 /* -------------------------------------------------------------- queries --- */
+/* (new) the time played, in seconds, from the start (the playhead moves it, as it moves the position) */
+uint32_t looper_time_s(void) { return time_smp / LP_SR; }
+
 int looper_bar_beat(int *bar, int *beat)
 {
     int32_t g = LP.gtick;

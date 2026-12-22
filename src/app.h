@@ -7,7 +7,7 @@
 #include "session.h"
 #include "synth.h"
 
-enum { PG_MAIN, PG_SOUND, PG_LOOP, PG_GLOBAL, PG_PATCH, PG_FX, PG_SESSION, PG_ARP, PG_CPU, PG_SAVEAS, PG_SONG };   /* PG_CPU: SHIFT + FADER BANK;
+enum { PG_MAIN, PG_SOUND, PG_LOOP, PG_GLOBAL, PG_PATCH, PG_FX, PG_SESSION, PG_ARP, PG_CPU, PG_SAVEAS, PG_SONG, PG_EDIT };   /* PG_CPU: SHIFT + FADER BANK;
                                                                                         * PG_SAVEAS: SHIFT + PATCH */
 enum { SM_SAVE, SM_LOAD, SM_DELETE, SM_SETUPS, SM_LAST };   /* (SM_LAST, 17 Dec: the last jam) */
 enum { VC_SOFT, VC_NORMAL, VC_HARD, VC_FIXED, VC_COUNT };   /* (17 Dec) velocity curves */
@@ -119,6 +119,7 @@ void param_text(int part, int id, int v, char *out);   /* a parameter's value as
 void fx_text(int k, int v, char *out, int big);        /* an effect's value: FXG_*, or -1 - (id - FX_REV) a track's
                                                          * (-1 reverb send, -2 delay send, -3 pan, -4 duck) */
 void fmt_int(char *out, int v);
+void fmt_mss(char *out, uint32_t sec);           /* (new) m:ss, h:mm:ss from an hour */
 int app_has_trs_in(void);
 int app_recording(void);                         /* (the Library, remote.c) a track arming, recording or overdubbing */
 void app_slot_written(int s);                    /* a slot (or the patch bank: -1) written from the computer */
