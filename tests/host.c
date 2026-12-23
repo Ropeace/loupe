@@ -1322,8 +1322,8 @@ int main(int argc, char **argv)
             CHECK(APP.page == PG_MAIN && APP.edit, "PARA through the sound pages: EDIT, on the main screen");
             ga = LP.gtick;
             loupe_knob(0, 2);
-            run_ms(5);
-            CHECK(LP.gtick - ga >= LP_BEAT && LP.gtick - ga < LP_BEAT + 40, "EDIT: knob 1 right moves the playhead a beat on");
+            run_ms(60);
+            CHECK(looper_time_s() == t0 + 1, "EDIT: knob 1 right moves the playhead on to the next second (the time counts 1, 2, 3)");
             CHECK(looper_time_s() >= t0, "the time moved on with it (or stayed)");
             {   /* the time on the screen is the place in the longest loop: it goes on with the playhead and wraps with the loop */
                 const track_lp_t *m = 0;
@@ -1340,9 +1340,11 @@ int main(int argc, char **argv)
                 }
                 CHECK(ok, "the time on the screen is the place in the loop: it wraps with it");
             }
+            run_ms(60);
             loupe_knob(0, -2);
-            run_ms(5);
-            CHECK(LP.gtick - ga >= 0 && LP.gtick - ga < 80, "EDIT: knob 1 left moves it a beat back");
+            run_ms(60);
+            CHECK(looper_time_s() == t0, "EDIT: knob 1 left moves it a second back");
+            LP.gtick = ga;                       /* (the test's clock back where it was: the loops keep their phase) */
             loupe_knob(6, 2);
             run_ms(5);
             for (id = 0; id < 256; id++)
@@ -6544,19 +6546,27 @@ int main(int argc, char **argv)
             CHECK(APP.zoom == 0, "(the loops are as near as it goes)");
             APP.zoom = 3;
             looper_rewind();
-            p1 = looper_park();
+            p1 = looper_time_s();
+            run_ms(60);
             loupe_knob(0, 2);
-            run_ms(5);
-            CHECK(looper_park() == p1 + 4 * LP_BEAT, "EDIT: at 16 bars in view the playhead moves a bar a click");
+            run_ms(60);
+            CHECK(looper_time_s() == p1 + 1, "EDIT: the playhead moves a second a click, at 16 bars in view");
+            loupe_knob(0, 2);
+            run_ms(60);
+            CHECK(looper_time_s() == p1 + 2, "EDIT: and the next second, no seconds skipped");
             loupe_knob(0, -2);
-            run_ms(5);
-            CHECK(looper_park() == p1, "EDIT: and back");
+            run_ms(60);
+            CHECK(looper_time_s() == p1 + 1, "EDIT: and back a second");
             APP.zoom = 7;
             loupe_knob(0, 2);
-            run_ms(5);
-            CHECK(looper_park() == p1 + 64 * LP_BEAT, "EDIT: at 256 bars in view, 16 bars a click");
-            loupe_knob(0, -2);
-            run_ms(5);
+            run_ms(60);
+            CHECK(looper_time_s() == p1 + 2, "EDIT: a second a click at 256 bars in view too");
+            loupe_knob(0, 2);
+            run_ms(5);                           /* turned fast: five seconds */
+            loupe_knob(0, 2);
+            run_ms(60);
+            CHECK(looper_time_s() == p1 + 8, "EDIT: turned fast it goes five seconds a click");
+            looper_rewind();
             APP.zoom = 2;                        /* 8 bars: the part at bar 5 begins in the window, mid-way */
             APP.pop_until = 0;
             APP.toast_until = 0;
@@ -6573,6 +6583,13 @@ int main(int argc, char **argv)
         CHECK(LP.gtick >= st - LP_BEAT && LP.gtick < st, "(the playhead moved to just before the part)");
         run_ms(2500);
         CHECK(t->wraps >= 1, "TIMELINE: the playhead at the part: it plays from its start");
+        {
+            uint8_t w = t->wraps;
+            run_ms(4000);                        /* two more bars: the part has played once, it is over */
+            CHECK(t->wraps == w && LP.gtick > looper_part_end(t), "TIMELINE: a part plays once: it does not go round again");
+            looper_seek_s(-3);
+            CHECK(looper_time_s() + 1 >= 3, "(the playhead moves back by seconds while playing)");
+        }
         looper_stop(0);
         looper_rewind();
         looper_set_timeline(0);                  /* the old way, for comparison: every loop from the start */
