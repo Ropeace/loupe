@@ -1205,6 +1205,8 @@ static int preset_lab(int eng)
 
 int main(int argc, char **argv)
 {
+    looper_set_resume(0);                        /* (the tests were written for STOP back to the start, every loop from the start; the playhead and timeline tests turn them on) */
+    looper_set_timeline(0);
     int i;
     long t0;
     if (argc > 1 && !strcmp(argv[1], "--remote-sim"))
@@ -1323,12 +1325,20 @@ int main(int argc, char **argv)
             run_ms(5);
             CHECK(LP.gtick - ga >= LP_BEAT && LP.gtick - ga < LP_BEAT + 40, "EDIT: knob 1 right moves the playhead a beat on");
             CHECK(looper_time_s() >= t0, "the time moved on with it (or stayed)");
-            {   /* the time follows the playhead: 16 beats on is seconds more, and back again is the same time */
-                uint32_t tb = looper_time_s();
-                looper_seek(16);
-                CHECK(looper_time_s() >= tb + 3, "the time on the screen moves with the playhead (16 beats: seconds)");
-                looper_seek(-16);
-                CHECK(looper_time_s() <= tb + 1 && looper_time_s() + 1 >= tb, "and back again, the time is as it was");
+            {   /* the time on the screen is the place in the longest loop: it goes on with the playhead and wraps with the loop */
+                const track_lp_t *m = 0;
+                int q, ok = 1, step;
+                for (q = 0; q < LP_NTRK; q++)
+                    if (LP.t[q].state == TS_PLAY && LP.t[q].len && LP.t[q].cur_pass && (!m || LP.t[q].len > m->len))
+                        m = &LP.t[q];
+                CHECK(m != 0, "(a loop plays)");
+                for (step = 0; m && step < 4; step++) {
+                    int32_t pos = ((LP.gtick - m->anchor) % m->len + m->len) % m->len;
+                    if (looper_loop_time_s() != (uint32_t)pos * 5u / (4u * (uint32_t)LP.bpm10))
+                        ok = 0;
+                    looper_seek(step == 3 ? -24 : 8);   /* on across the loop's end, then back to where it was */
+                }
+                CHECK(ok, "the time on the screen is the place in the loop: it wraps with it");
             }
             loupe_knob(0, -2);
             run_ms(5);
@@ -6403,6 +6413,177 @@ int main(int argc, char **argv)
         looper_ab_step(-1);
         CHECK(looper_ab_state() == 0, "A-B: knob 2 left clears the loop");
         }
+    }
+
+    {   /* (new) STOP leaves the playhead where it is; it moves while stopped; PLAY and REC go on from there */
+        int32_t g, p0, ph, pos, len, pk;
+        int e = -1, l = -1, q;
+        track_lp_t *lt;
+        looper_set_resume(1);
+        looper_stop(0);
+        looper_rewind();
+        LP.countin = 0;
+        for (q = 0; q < LP_NTRK && l < 0; q++)
+            if (LP.t[q].state == TS_EMPTY)
+                l = q;
+        CHECK(l >= 0, "(a track to record a loop on)");
+        lt = &LP.t[l];
+        looper_rec_button(l);                    /* a one-bar loop, from the start */
+        run_ms(600);
+        looper_rec_button(l);
+        run_ms(2400);
+        len = lt->len;
+        CHECK(lt->state == TS_PLAY && len == LP_BAR && LP.xport == XP_PLAYING, "(a one-bar loop plays)");
+        run_ms(300);
+        g = LP.gtick;
+        looper_stop(0);
+        CHECK(LP.xport == XP_STOPPED && looper_park() > 0 && looper_park() >= g && looper_park() < g + 40,
+              "STOP: the playhead stays where it stopped");
+        CHECK(looper_seek_ok() == 0, "stopped: the playhead can be moved");
+        p0 = looper_park();
+        looper_seek(4);
+        CHECK(looper_park() == p0 + 4 * LP_BEAT, "stopped: knob 1 right moves the parked playhead a beat each click");
+        looper_seek(-100000);
+        CHECK(looper_park() == 0, "stopped: it stops at the start going back");
+        looper_seek(12);
+        CHECK(looper_park() == 12 * LP_BEAT, "stopped: and on again");
+        CHECK(looper_loop_time_s() == (uint32_t)(((12 * LP_BEAT - lt->anchor) % len + len) % len) * 5u / (4u * (uint32_t)LP.bpm10) &&
+              looper_time_s() == (uint32_t)(12 * LP_BEAT) * 5u / (4u * (uint32_t)LP.bpm10),
+              "stopped: the loop time is the place in the loop, the time the place on the timeline");
+        APP.sel = l;
+        APP.page = PG_MAIN;
+        shot("parked");
+        ph = looper_park_pos(lt);
+        looper_play();
+        run_ms(10);
+        pos = ((LP.gtick - lt->anchor) % len + len) % len;
+        CHECK(LP.xport == XP_PLAYING && LP.gtick >= 12 * LP_BEAT && LP.gtick < 12 * LP_BEAT + 40, "PLAY: goes on from the parked playhead");
+        CHECK(((pos - ph) % len + len) % len < 60, "PLAY: the loop is in the phase it had there");
+        looper_stop(0);
+        looper_rewind();
+        CHECK(looper_park() == 0, "STOP again: back to the start");
+        looper_play();
+        run_ms(10);
+        CHECK(LP.gtick >= 0 && LP.gtick < 40, "PLAY after that starts from the start");
+        looper_stop(0);
+        for (q = 0; q < LP_NTRK && e < 0; q++)
+            if (LP.t[q].state == TS_EMPTY && q != l)
+                e = q;
+        if (e >= 0) {                            /* recording at the parked place, without and with the count-in */
+            LP.countin = 0;
+            looper_seek(8);
+            pk = looper_park();
+            looper_rec_button(e);
+            CHECK(pk >= 8 * LP_BEAT && LP.t[e].rec_start == pk, "REC from stop: the take starts at the parked place");
+            run_ms(200);
+            CHECK(LP.xport == XP_PLAYING && LP.gtick >= 8 * LP_BEAT && LP.t[e].state == TS_REC, "REC: recording from there");
+            looper_stop(0);
+            LP.countin = 1;
+            looper_rewind();
+            looper_seek(8);
+            looper_rec_button(e);
+            CHECK(LP.xport == XP_COUNTIN, "REC with the count-in: counting in");
+            run_ms(2600);
+            CHECK(LP.xport == XP_PLAYING && LP.gtick >= 8 * LP_BEAT && LP.t[e].state == TS_REC,
+                  "after the count-in, recording from the parked place");
+            looper_stop(0);
+            LP.countin = 0;
+        }
+        looper_set_resume(0);
+    }
+
+    {   /* (new) the timeline: a part begins where its take began, and plays from there on, not before */
+        int e = -1, q;
+        track_lp_t *t;
+        int32_t st;
+        looper_set_resume(1);
+        looper_set_timeline(1);
+        looper_stop(0);
+        looper_stop(0);
+        looper_rewind();
+        LP.countin = 0;
+        for (q = 0; q < LP_NTRK && e < 0; q++)
+            if (LP.t[q].state == TS_EMPTY)
+                e = q;
+        CHECK(e >= 0, "(a track to record a part on)");
+        t = &LP.t[e];
+        looper_seek(16);                         /* the playhead at bar 5: the part is recorded there */
+        st = looper_park();
+        looper_rec_button(e);
+        run_ms(100);
+        looper_live(e, EV_NOTEON, 60, 100);      /* two notes in the part, to see it by */
+        run_ms(200);
+        looper_live(e, EV_NOTEOFF, 60, 0);
+        run_ms(300);
+        looper_live(e, EV_NOTEON, 67, 100);
+        run_ms(100);
+        looper_live(e, EV_NOTEOFF, 67, 0);
+        run_ms(200);
+        looper_rec_button(e);
+        run_ms(2400);
+        CHECK(t->state == TS_PLAY && t->len == LP_BAR && looper_part_start(t) == st && st == 16 * LP_BEAT,
+              "TIMELINE: a part recorded at the parked playhead begins there");
+        looper_stop(0);
+        looper_rewind();
+        {   /* a session keeps where the part begins */
+            int sl = 6, saved = session_save(sl);
+            t->start = 0;
+            CHECK(saved && session_load(sl) && t->start == st && t->len == LP_BAR, "TIMELINE: a saved session keeps where the part begins");
+        }
+        {   /* EDIT, knob 3: the zoom; the playhead's step follows it; the timeline view shows the part from its start */
+            int32_t p1;
+            APP.page = PG_MAIN;
+            APP.edit = 1;
+            APP.sel = e;
+            APP.zoom = 0;
+            loupe_knob(2, -2);
+            CHECK(APP.zoom == 1, "EDIT: knob 3 left zooms out (the timeline)");
+            loupe_knob(2, 2);
+            CHECK(APP.zoom == 0, "EDIT: knob 3 right zooms in (back to the loops)");
+            loupe_knob(2, 2);
+            CHECK(APP.zoom == 0, "(the loops are as near as it goes)");
+            APP.zoom = 3;
+            looper_rewind();
+            p1 = looper_park();
+            loupe_knob(0, 2);
+            run_ms(5);
+            CHECK(looper_park() == p1 + 4 * LP_BEAT, "EDIT: at 16 bars in view the playhead moves a bar a click");
+            loupe_knob(0, -2);
+            run_ms(5);
+            CHECK(looper_park() == p1, "EDIT: and back");
+            APP.zoom = 7;
+            loupe_knob(0, 2);
+            run_ms(5);
+            CHECK(looper_park() == p1 + 64 * LP_BEAT, "EDIT: at 256 bars in view, 16 bars a click");
+            loupe_knob(0, -2);
+            run_ms(5);
+            APP.zoom = 2;                        /* 8 bars: the part at bar 5 begins in the window, mid-way */
+            APP.pop_until = 0;
+            APP.toast_until = 0;
+            looper_seek(20);                     /* the parked playhead at bar 6, in the part */
+            shot("timeline");
+            looper_rewind();
+            APP.zoom = 0;
+            APP.edit = 0;
+        }
+        looper_play();
+        run_ms(2500);                            /* from the start: more than a bar, and the part not begun */
+        CHECK(LP.gtick < st && t->wraps == 0, "TIMELINE: before its start the part is silent");
+        looper_seek((st - LP.gtick) / LP_BEAT);
+        CHECK(LP.gtick >= st - LP_BEAT && LP.gtick < st, "(the playhead moved to just before the part)");
+        run_ms(2500);
+        CHECK(t->wraps >= 1, "TIMELINE: the playhead at the part: it plays from its start");
+        looper_stop(0);
+        looper_rewind();
+        looper_set_timeline(0);                  /* the old way, for comparison: every loop from the start */
+        looper_play();
+        run_ms(2500);
+        CHECK(t->wraps >= 1, "(timeline off: the loop plays from the start, as before)");
+        looper_stop(0);
+        looper_rewind();
+        looper_set_timeline(1);
+        looper_set_resume(0);
+        looper_set_timeline(0);
     }
 
     printf("\n%s: %d failure(s), %.1f s of audio\n", fails ? "FAILED" : "PASSED", fails, (double)wav_frames / LP_SR);
