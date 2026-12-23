@@ -109,7 +109,7 @@ static void main_header(void)
     if (playing && LP.xport == XP_PLAYING) {
         {                                        /* (new) the time played, m:ss (h:mm:ss from an hour), not the bar */
             char t[16], d[8];
-            uint32_t sec = looper_time_s(), h = sec / 3600, m = (sec / 60) % 60, sc = sec % 60;
+            uint32_t sec = APP.edit && APP.zoom ? looper_time_s() : looper_loop_time_s(), h = sec / 3600, m = (sec / 60) % 60, sc = sec % 60;
             t[0] = 0;
             if (h) {
                 fmt_int(d, (int)h);
@@ -131,6 +131,11 @@ static void main_header(void)
     } else if (LP.xport == XP_COUNTIN) {
         gfx_text_r(x, 0, &FONT_M, "COUNT-IN", C_ACC_INK);
         x -= gfx_text_w(&FONT_M, "COUNT-IN") + 6;
+    } else if (looper_park() > 0) {              /* (new) stopped where the playhead stands: its time */
+        char t[16];
+        fmt_mss(t, APP.edit && APP.zoom ? looper_time_s() : looper_loop_time_s());
+        gfx_text_r(x, 0, &FONT_M, t, C_ACC_INK);
+        x -= gfx_text_w(&FONT_M, t) + 6;
     } else {
         gfx_text_r(x, 0, &FONT_M, "STOP", C_ACC_INK);
         x -= gfx_text_w(&FONT_M, "STOP") + 6;
@@ -1935,6 +1940,7 @@ enum { RN_NEW = 1 };
 typedef struct {
     int32_t len, pos;            /* the axis (ticks) and the play position on it (-1 none) */
     int unit, nb, rec;           /* bar or beat, how many, a first take */
+    int parked;                  /* (new) the position is the parked playhead (stopped): drawn red */
 } axis_t;
 
 static rnote_t rn[RN_MAX];       /* the selected track's notes (and the strips' scratch while they are drawn) */
@@ -1956,6 +1962,7 @@ static int drum_slot(int note) { return ((note - 36) % DRUM_SLOTS + DRUM_SLOTS) 
 static void track_axis(const track_lp_t *t, axis_t *a)
 {
     a->rec = 0;
+    a->parked = 0;
     a->pos = -1;
     if (t->state == TS_REC || t->state == TS_ARMED) {   /* a first take: the bars so far, as its lane grows */
         int32_t el = LP.gtick - t->rec_start, total = t->close_at != 0x7fffffff ? t->close_at - t->rec_start : 0;
@@ -1980,8 +1987,13 @@ static void track_axis(const track_lp_t *t, axis_t *a)
         a->len = t->len;
         a->unit = t->len >= LP_BAR ? LP_BAR : LP_BEAT;
         a->nb = (a->len + a->unit - 1) / a->unit;
-        if (LP.xport == XP_PLAYING)
-            a->pos = t->pos < a->len ? t->pos : 0;
+        if (LP.xport == XP_PLAYING) {
+            if (LP.gtick >= looper_part_start(t))   /* (new) none before the part begins */
+                a->pos = t->pos < a->len ? t->pos : 0;
+        } else if (LP.xport == XP_STOPPED && looper_park() > 0 && looper_park() >= looper_part_start(t)) {
+            a->pos = looper_park_pos(t);         /* the parked playhead, red */
+            a->parked = 1;
+        }
         return;
     }
     a->len = LP_BAR;
@@ -2390,7 +2402,7 @@ static void big_roll(void)
         }
     }
     if (a->pos >= 0) {                           /* the play position */
-        uint16_t pc = a->rec ? C_REC : t->od ? newc : C_INK;
+        uint16_t pc = a->rec || a->parked ? C_REC : t->od ? newc : C_INK;
         gfx_fill(roll_x(x0, w, a, a->pos), top, 1, RL_H, pc);
     }
     {                                            /* the track's state, top right */
@@ -2450,13 +2462,16 @@ static void knob_names(void)
         return;
     gfx_fill(0, KR_Y, SCR_W, KR_H, C_BG);
     if (APP.edit) {                              /* (new) EDIT: what each knob edits; the A-B loop shows its state */
-        static const char *const en[8] = {"HEAD", "A-B", "SEL", "COPY", "PITCH", "FX1", "FX2", "FX3"};
+        static const char *const en[8] = {"HEAD", "A-B", "ZOOM", "SEL", "COPY", "PITCH", "FX1", "FX2"};
         for (i = 0; i < 8; i++) {
             int x = i * 30, act = APP.pop_until && i == APP.pop_knob, ab = i == 1 ? looper_ab_state() : 0;
-            gfx_text_c(x + 15, KR_Y - 3, &FONT_S, en[i], act || ab == 2 ? C_ACC : i > 1 ? C_MUTED : C_SOFT);
+            int zm = i == 2 ? APP.zoom : 0;
+            gfx_text_c(x + 15, KR_Y - 3, &FONT_S, en[i], act || ab == 2 || zm ? C_ACC : i > 2 ? C_MUTED : C_SOFT);
             gfx_fill(x + 4, KR_Y + KR_H - 3, 22, 2, C_LANE);
             if (ab)
                 gfx_fill(x + 4, KR_Y + KR_H - 3, ab == 2 ? 22 : 11, 2, C_ACC);
+            if (zm)                              /* the zoom: how far out */
+                gfx_fill(x + 4, KR_Y + KR_H - 3, 22 * zm / 7, 2, C_ACC);
         }
         return;
     }
@@ -2470,6 +2485,70 @@ static void knob_names(void)
         gfx_fill(x + 4, KR_Y + KR_H - 3, 22, 2, C_LANE);
         gfx_fill(x + 4, KR_Y + KR_H - 3, lp_clamp(f, 0, 22), 2, act ? C_ACC : RGB(138, 138, 144));
     }
+}
+
+/* (new) the timeline view (EDIT with the zoom out): each strip shows a time window of the timeline, a part from its start,
+ * its notes as they come round; the playhead is one line through all of them */
+#define TL_ON() (APP.edit && APP.zoom)
+static int32_t tl_span(void) { return (int32_t)app_zoom_bars(APP.zoom) * LP_BAR; }
+static int32_t tl_head(void) { return LP.xport == XP_PLAYING ? LP.gtick : LP.xport == XP_STOPPED ? looper_park() : 0; }
+static int32_t tl_v0(void)                       /* the window: the page the playhead is on */
+{
+    int32_t span = tl_span(), h = tl_head();
+    return h < 0 ? 0 : h / span * span;
+}
+
+static void strip_timeline(int i, int y, int h, uint16_t col, uint16_t bg)
+{
+    const track_lp_t *t = &LP.t[i];
+    static int16_t xp[ST_W];                     /* the picture's column for each column of the window */
+    int32_t span = tl_span(), v0 = tl_v0(), st = looper_part_start(t), len = t->len, x0 = -1, x, row;
+    uint16_t nc = t->muted ? C_MUTE_NOTE : col;
+    for (x = 0; x < ST_W; x++) {
+        int32_t T = v0 + x * span / ST_W, p;
+        if (T < st) {
+            xp[x] = -1;
+            continue;
+        }
+        if (x0 < 0)
+            x0 = x;
+        p = ((T - t->anchor) % len + len) % len;
+        xp[x] = (int16_t)(p * ST_W / len);
+    }
+    if (x0 < 0) {                                /* the part begins after this window */
+        for (x = 0; x < ST_W; x += 4)
+            gfx_fill(ST_X + x, y + h / 2, 2, 1, RGB(52, 52, 56));
+        return;
+    }
+    gfx_fill(ST_X + x0, y, ST_W - x0, h, bg);    /* the part: from its start on */
+    gfx_fill(ST_X + x0, y, 1, h, col);           /* its start */
+    for (row = 0; row < ST_ROWS; row++) {
+        const uint8_t *bits = strip_pic[i].bits[row];
+        x = x0;
+        while (x < ST_W) {
+            int x1;
+            if (xp[x] < 0 || !(bits[xp[x] >> 3] & (1u << (xp[x] & 7)))) {
+                x++;
+                continue;
+            }
+            for (x1 = x + 1; x1 < ST_W && xp[x1] >= 0 && (bits[xp[x1] >> 3] & (1u << (xp[x1] & 7))); x1++)
+                ;
+            gfx_fill(ST_X + x, y + row, x1 - x, 1, nc);
+            x = x1;
+        }
+    }
+}
+
+/* the grid of the window and the playhead through the strips (red when stopped) */
+static void tl_overlay(void)
+{
+    int32_t span = tl_span(), v0 = tl_v0(), head = tl_head();
+    int k, x, y0 = ST_Y0, h = LP_NTRK * ST_DY;
+    for (k = 1; k < 8; k++)                      /* a faint line every eighth of the window */
+        gfx_fill(ST_X + k * ST_W / 8, y0, 1, h, RGB(40, 40, 44));
+    x = (int)((head - v0) * ST_W / span);
+    if (head >= 0 && x >= 0 && x < ST_W)
+        gfx_fill(ST_X + x, y0, 1, h, LP.xport == XP_PLAYING ? C_INK : C_REC);
 }
 
 static void strip(int i)
@@ -2500,8 +2579,12 @@ static void strip(int i)
             gfx_fill(ST_X + b, y + h / 2, 2, 1, RGB(52, 52, 56));
         return;
     }
+    if (TL_ON()) {                               /* (new) the timeline view */
+        strip_timeline(i, y, h, col, bg);
+        return;
+    }
     bar_cells(ST_X, y, ST_W, h, a, bg);
-    if (a->pos >= 0 && !t->muted) {              /* what has played this cycle: tinted */
+    if (a->pos >= 0 && !t->muted && !a->parked) {   /* what has played this cycle: tinted */
         uint16_t tint = gfx_mix(C_LANE, col, 44);
         int px = (int)(a->pos * (ST_W + 1) / a->len);
         for (b = 0; b < a->nb; b++) {
@@ -2529,7 +2612,7 @@ static void strip(int i)
     }
     if (a->pos >= 0)
         gfx_fill(ST_X + (int)(a->pos * (ST_W + 1) / a->len), y, 1, h,
-                 t->od ? (t->replace ? C_REC : C_OD) : C_INK);
+                 a->parked ? C_REC : t->od ? (t->replace ? C_REC : C_OD) : C_INK);
 }
 
 /* ------------------------------------------------------ the start screen ---
@@ -2747,6 +2830,8 @@ void ui_draw(void)
         knob_names();
         for (i = 0; i < LP_NTRK; i++)
             strip(i);
+        if (TL_ON())
+            tl_overlay();
         footer_bar();
         if (LP.xport == XP_COUNTIN)
             countin();

@@ -67,6 +67,7 @@ typedef struct {
     slot_info_t slots[LP_SLOTS];
     uint8_t theme;               /* the accent colour (THEME_*), a device setting */
     uint8_t usb_click;           /* the metronome on USB audio too (GLOBE knob 5; a device setting; 12 Dec) */
+    uint8_t zoom;                /* (new) EDIT, knob 3: 0 the loops as before, 1..7 the timeline, more bars in view the higher */
     uint8_t edit;                /* (new) EDIT: the main screen stays, its eight knobs edit the loops (PARA after the last sound page) */
     uint8_t gpage;               /* (17 Dec) the GLOBE page shown: 0 the first, 1 the second (GLOBE again) */
     uint8_t vel_keys, vel_pads;  /* the keys' and the pads' velocity curve (VC_*; device settings) */
@@ -120,7 +121,8 @@ void param_text(int part, int id, int v, char *out);   /* a parameter's value as
 void fx_text(int k, int v, char *out, int big);        /* an effect's value: FXG_*, or -1 - (id - FX_REV) a track's
                                                          * (-1 reverb send, -2 delay send, -3 pan, -4 duck) */
 void fmt_int(char *out, int v);
-void fmt_mss(char *out, uint32_t sec);           /* (new) m:ss, h:mm:ss from an hour */
+void fmt_mss(char *out, uint32_t sec);
+int app_zoom_bars(int z);                        /* (new) the bars a timeline view shows (z 1..7), 0 for the loop view */           /* (new) m:ss, h:mm:ss from an hour */
 int app_has_trs_in(void);
 int app_recording(void);                         /* (the Library, remote.c) a track arming, recording or overdubbing */
 void app_slot_written(int s);                    /* a slot (or the patch bank: -1) written from the computer */

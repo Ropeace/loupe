@@ -60,6 +60,7 @@ typedef struct {
     uint16_t nev;
     uint16_t len;                /* loop length in ticks, 0 = none */
     int32_t anchor;              /* global tick of position 0 */
+    int32_t start;               /* (new) the tick the part begins at: it plays from there on (0: from the start) */
     int32_t rec_start;           /* TS_ARMED / TS_REC: global tick the take starts at */
     int32_t close_at;            /* TS_REC: the boundary it closes at (0x7fffffff = open) */
     uint8_t state, od;           /* od: overdubbing a playing loop */
@@ -195,7 +196,7 @@ void looper_song_on(int on);                    /* on: from its first step (at o
                                                  * bar); off: what it had waiting dropped */
 void looper_song_set(int step, int scene, int bars);   /* (a step written: heard from when it comes next) */
 /* (new) the playhead: move the play position by whole beats (negative: back), the loops keeping their phase to one
- * another and to the grid. looper_seek_ok() says why it can't (0: it can): 1 not playing, 2 recording, 3 a scene, the
+ * another and to the grid. Stopped, it moves the place the next start goes on from. looper_seek_ok() says why it can't (0: it can): 1 counting in, 2 recording, 3 a scene, the
  * song or a stop waiting, 4 following an outside clock. Going back stops at the start (tick 0). */
 /* (new) the A-B loop (EDIT, knob 2): turn right to set A, again for B; left clears it. looper_ab_check says why a step
  * can't be made: 1 not playing, 2 B must come after A, 3 set already, 4 nothing to clear */
@@ -203,6 +204,15 @@ int looper_ab_state(void);                       /* 0 off, 1 A set, 2 on */
 void looper_ab_times(uint32_t *a, uint32_t *b);  /* the time at A and at B, seconds */
 int looper_ab_check(int dir);
 void looper_ab_step(int dir);
+/* (new) the timeline: a part begins where its first take began and plays from there on, not before. 0 is the old way:
+ * every loop from the start (the tests were written for it) */
+void looper_set_timeline(int on);
+int32_t looper_part_start(const track_lp_t *t);  /* where its part begins (0 with the timeline off) */
+uint32_t looper_loop_time_s(void);               /* the place in the longest loop, in seconds: it wraps with the loop */
+int32_t looper_park(void);                       /* (new) where the playhead stands while stopped (ticks) */
+int32_t looper_park_pos(const track_lp_t *t);    /* ... and where that is in a loop */
+void looper_rewind(void);                        /* STOP again: back to the start */
+void looper_set_resume(int on);                  /* 0: STOP rewinds to the start (the old way) */
 uint32_t looper_time_s(void);                    /* (new) seconds played since the start */
 int looper_seek_ok(void);
 void looper_seek(int beats);

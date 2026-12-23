@@ -23,6 +23,8 @@
  *                plays, its kept clips (count); each clip: its scene, len (2), events (2), the events as above
  *   the song (17 Dec, written when it has steps or is on; header flag 2): on, its end (1: stop), then its 16 steps,
  *                each its scene (8: none) and bars (older firmware can't read a song with one: its hash is further on)
+ *   the parts' starts (22 Dec, written when a part begins after the start; header flag 4): per track, the tick its
+ *                part begins at (4); older firmware can't read it (its hash is further on)
  *   the FNV-1a hash of everything before it (4)
  * Version 1 (step 6) is read too: no effects (the defaults; sends 0), no transpose, no arp. Versions: 2 the base,
  * 3 with scenes, 4 with the tracks' own effects (10 Dec: written only when one is away from neutral, so a session
@@ -143,13 +145,15 @@ static int has_loop(const track_lp_t *t) { return t->state == TS_PLAY && looper_
 /* ----------------------------------------------------------------- saving --- */
 int session_save(int slot)
 {
-    int i, k, loops = 0, mix, song = looper_song_len() > 0 || LP.song.on;
+    int i, k, loops = 0, mix, song = looper_song_len() > 0 || LP.song.on, starts = 0;
     uint8_t h[4];
     if (!loupe_store_open(slot, 1))
         return 0;
     s_begin();
     for (i = 0; i < LP_NTRK; i++)
         loops += has_loop(&LP.t[i]);
+    for (i = 0; i < LP_NTRK; i++)                /* (22 Dec) a part that begins after the start: its place is written */
+        starts |= has_loop(&LP.t[i]) && looper_part_start(&LP.t[i]) > 0;
     w_put((const uint8_t *)"LOUP", 4);
     for (i = 0, mix = 0; i < LP_NTRK; i++)      /* (10 Dec: a track's own effects away from neutral: v4, v5) */
         for (k = FX_LOW; k <= FX_LAST; k++)
@@ -164,7 +168,7 @@ int session_save(int slot)
     w_u8(APP.met_level);
     w_u8(synth_fx(FXG_MASTER));
     w_u8(LP.clock_src);
-    w_u8(song ? 2 : 0);                          /* (17 Dec) the flags: a song block */
+    w_u8((song ? 2 : 0) | (starts ? 4 : 0));     /* (17 Dec, 22 Dec) the flags: a song block, the parts' starts */
     w_u8(synth_fx(FXG_SIZE));
     w_u8(synth_fx(FXG_TONE));
     w_u8(synth_fx(FXG_TIME));
@@ -270,6 +274,13 @@ int session_save(int slot)
         for (k = 0; k < LP_SONG_STEPS; k++) {
             w_u8(LP.song.sc[k]);
             w_u8(LP.song.bars[k]);
+        }
+    }
+    if (starts) {                                /* (22 Dec) the timeline: where each part begins (ticks, 4 bytes each) */
+        for (i = 0; i < LP_NTRK; i++) {
+            int32_t st = has_loop(&LP.t[i]) && looper_part_start(&LP.t[i]) > 0 ? looper_part_start(&LP.t[i]) : 0;
+            w_u16((int)(st & 0xFFFF));
+            w_u16((int)((st >> 16) & 0xFFFF));
         }
     }
     h[0] = (uint8_t)shash;
@@ -464,6 +475,18 @@ static int parse(int slot, int apply)
             LP.song.on = (uint8_t)(sg[0] != 0 && looper_song_len() > 0);
         }
     }
+    if (ok && (h[15] & 4)) {                     /* (22 Dec) the timeline: where each part begins */
+        uint8_t sb[4 * LP_NTRK];
+        ok = r_get(sb, (int)sizeof sb);
+        if (ok && apply)
+            for (i = 0; i < LP_NTRK; i++) {
+                int32_t st = (int32_t)(sb[4 * i] | sb[4 * i + 1] << 8 | sb[4 * i + 2] << 16 | (uint32_t)sb[4 * i + 3] << 24);
+                LP.t[i].start = LP.t[i].len && st > 0 ? st : 0;
+            }
+    } else if (ok && apply) {                    /* (a session from before: every part from the start) */
+        for (i = 0; i < LP_NTRK; i++)
+            LP.t[i].start = 0;
+    }
     if (ok) {                                    /* the hash of everything read */
         uint32_t want = shash;
         uint8_t hb[4];
@@ -520,7 +543,7 @@ int session_load(int slot)
  * keeps (the loop's and its kept clips') and its clips, the scenes and the hash */
 int session_size_bound(void)
 {
-    int i, s, n = 16 + 16 + 2 + 4 + 2 + 2 * LP_SONG_STEPS;   /* (+ the song) */
+    int i, s, n = 16 + 16 + 2 + 4 + 2 + 2 * LP_SONG_STEPS + 4 * LP_NTRK;   /* (+ the song, the parts' starts) */
     for (i = 0; i < LP_NTRK; i++) {
         n += 12 + SP_COUNT + 1 + 16 * 8 + 16 + 8 + 2 + 2;
         n += 5 * (LP.t[i].nev + (LP_MAXEV - LP.sc[i].top));

@@ -222,7 +222,12 @@ static void run(const cmd_t *c)
         break;
     case OP_REC: looper_rec_button(t); break;
     case OP_PLAY: looper_play(); break;
-    case OP_STOP: looper_stop(c->a); break;
+    case OP_STOP:                                /* (new) STOP again, already stopped: back to the start */
+        if (LP.xport == XP_STOPPED)
+            looper_rewind();
+        else
+            looper_stop(c->a);
+        break;
     case OP_UNDO: looper_undo_any(); break;
     case OP_REDO: looper_redo_any(); break;
     case OP_CLEAR: looper_clear(t); break;
@@ -257,7 +262,7 @@ static void run(const cmd_t *c)
     case OP_MET: LP.met_on = c->a; break;   /* (only CHORD switches it on; recording leaves it as it is) */
     case OP_CLOSEQ: LP.close_q = c->a; break;
     case OP_AB: looper_ab_step(c->a ? -1 : 1); break;                 /* (new) the A-B loop: a = clear */
-    case OP_SEEK: looper_seek(c->a ? -(int)c->b : (int)c->b); break;   /* (new) the playhead: a = back, b = beats */
+    case OP_SEEK: looper_seek(c->a ? -(int)(c->b | c->c << 8) : (int)(c->b | c->c << 8)); break;   /* (new) the playhead: a = back, b = beats */
     case OP_COUNTIN: LP.countin = c->a; break;
     case OP_MODE: LP.t[t].replace = c->b; break;
     case OP_FX: synth_set_fx(c->a, c->b); break;
@@ -1896,29 +1901,67 @@ static int notch(int k, int delta)
     return n;
 }
 
-/* (new) the playhead knob: left back, right forward, a beat a click (SHIFT: a bar). It is knob 7 on the main screen
- * (and on the second GLOBE page); the looper says when it can't move (looper_seek_ok) */
+/* (new) the timeline views: the bars each zoom step shows (0: the loops, as before), and how far knob 1 moves the
+ * playhead a click at that zoom (beats; SHIFT: four times as far) */
+static uint32_t slen_(const char *s)
+{
+    uint32_t n = 0;
+    while (s[n])
+        n++;
+    return n;
+}
+static const uint16_t zoom_bars[8] = {0, 4, 8, 16, 32, 64, 128, 256};
+static const uint8_t zoom_beats[8] = {1, 1, 2, 4, 8, 16, 32, 64};
+int app_zoom_bars(int z) { return zoom_bars[z & 7]; }
+
+/* (new) the playhead knob: left back, right forward; a click is a beat in the loop view and more the more is in view
+ * (a bar at 16 bars, 16 bars at 256); SHIFT: four times as far. The looper says when it can't move (looper_seek_ok) */
 static void playhead_turn(int pick)
 {
     int why, beats;
-    char b[16];
+    char b[16], d[8];
     if (!pick)
         return;
     why = looper_seek_ok();
     if (why) {
-        toast(why == 1 ? "PLAY FIRST: THE PLAYHEAD MOVES WHILE PLAYING" : why == 2 ? "NOT WHILE RECORDING"
+        toast(why == 1 ? "WAIT FOR THE COUNT-IN" : why == 2 ? "NOT WHILE RECORDING"
               : why == 3 ? "NOT WHILE A SCENE, THE SONG OR A STOP WAITS" : "THE CLOCK LEADS: NOT FROM HERE");
         return;
     }
-    beats = APP.shift ? 4 : 1;
+    beats = zoom_beats[APP.zoom & 7] * (APP.shift ? 4 : 1);
     APP.shift_used = 1;
-    push(OP_SEEK, pick < 0, beats, 0);
+    push(OP_SEEK, pick < 0, beats & 255, beats >> 8);
     b[0] = pick < 0 ? '-' : '+';
-    b[1] = '1';
-    b[2] = ' ';
-    scopy(b + 3, beats == 4 ? "BAR" : "BEAT", sizeof b - 3);
+    b[1] = 0;
+    fmt_int(d, beats % 4 ? beats : beats / 4);
+    scopy(b + 1, d, sizeof b - 1);
+    scopy(b + 1 + (int)slen_(b + 1), beats % 4 ? (beats == 1 ? " BEAT" : " BEATS") : (beats == 4 ? " BAR" : " BARS"),
+          sizeof b - 1 - slen_(b + 1));
     pop("PLAYHEAD", b, -1);
-    APP.pop_knob = 6;                            /* (the knob row lights its name) */
+    APP.pop_knob = 0;                            /* (the knob row lights its name) */
+    APP.dirty = 1;
+}
+
+/* (new) knob 3: the zoom. Right is in (toward the loops), left is out (the timeline, more bars at once) */
+static void zoom_turn(int pick)
+{
+    int z;
+    char b[16], d[8];
+    if (!pick)
+        return;
+    z = lp_clamp(APP.zoom + (pick < 0 ? 1 : -1), 0, 7);
+    if (z == APP.zoom)
+        return;
+    APP.zoom = (uint8_t)z;
+    if (!z) {
+        scopy(b, "LOOP", sizeof b);
+    } else {
+        fmt_int(d, zoom_bars[z]);
+        scopy(b, d, sizeof b);
+        scopy(b + slen_(b), " BARS", sizeof b - slen_(b));
+    }
+    pop("ZOOM", b, -1);
+    APP.pop_knob = 2;
     APP.dirty = 1;
 }
 
@@ -1969,6 +2012,8 @@ static void knob_turn(int k, int delta, int pick)
             playhead_turn(pick);
         else if (k == 1)
             ab_turn(pick);
+        else if (k == 2)
+            zoom_turn(pick);
         else if (pick)
             toast("EDIT: THIS KNOB IS NOT BUILT YET");
         return;

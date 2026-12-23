@@ -19,7 +19,10 @@ static uint32_t tick_inc;        /* ticks a block, Q16 */
 static uint8_t ab_state;         /* (new) the A-B loop: 0 off, 1 A set, 2 on */
 static int32_t ab_a, ab_b;       /* its points, ticks (whole beats) */
 static uint32_t ab_a_s, ab_b_s;  /* and the time at each, seconds, for the screen */
-static uint32_t time_smp;        /* (new) samples played since the start, for the time on the screen (the playhead moves it too) */
+static int32_t park;             /* (new) where the playhead stands while stopped: STOP leaves it there, PLAY goes on from it */
+static uint8_t timeline_on = 1;  /* (new) parts begin where they were recorded */
+static uint8_t resume_on = 1;    /* (new) 0: STOP rewinds to the start, as before (the tests use it) */
+static int32_t count_jump;       /* (new) a count-in before a take that starts at the parked place: the jump at its end */
 static int16_t hdelta[LP_NTRK][128];   /* quantize shift of each held note's note-on (for its note-off) */
 static uint8_t fresh_until[LP_NTRK];   /* cycle at which fresh_pass stops mattering */
 static uint8_t cursor_dirty[LP_NTRK];
@@ -53,6 +56,8 @@ static int32_t quantum(void)
 }
 
 static int32_t tpos(const track_lp_t *t, int32_t g) { return modp(g - t->anchor, t->len); }
+/* (new) the tick a part begins at */
+static int32_t pstart(const track_lp_t *t) { return timeline_on && t->start > t->anchor ? t->start : t->anchor; }
 
 static inline int vis(const track_lp_t *t, const lev_t *e)
 {
@@ -151,7 +156,7 @@ static void restore_gone(int i, const uint8_t *before)
 
 static int32_t play_pos(const track_lp_t *t)
 {
-    return LP.xport == XP_PLAYING && t->len && LP.gtick >= t->anchor ? tpos(t, LP.gtick) : 0;
+    return LP.xport == XP_PLAYING && t->len && LP.gtick >= pstart(t) ? tpos(t, LP.gtick) : 0;
 }
 
 static uint16_t lower_bound(const track_lp_t *t, int32_t etick)
@@ -377,6 +382,7 @@ static void finalize(int i)
     uint16_t k;
     t->len = (uint16_t)(t->close_at - t->rec_start);
     t->anchor = t->close_at;                         /* position 0 = now (= rec_start + len, the same phase) */
+    t->start = t->rec_start;                         /* (new) the part begins where the take began */
     for (k = 0; k < t->nev; k++) {
         lev_t *e = &t->ev[k];
         e->cyc = 0;
@@ -666,10 +672,10 @@ static void play_track(int i, int32_t g0, int32_t g1)   /* global ticks g0 .. g1
 {
     track_lp_t *t = &LP.t[i];
     int32_t p0, span;
-    if (!t->len || g1 <= t->anchor)
+    if (!t->len || g1 <= pstart(t))
         return;
-    if (g0 < t->anchor)
-        g0 = t->anchor;
+    if (g0 < pstart(t))                              /* (new) a part plays from its start on */
+        g0 = pstart(t);
     span = g1 - g0;
     p0 = tpos(t, g0);
     while (span > 0) {
@@ -721,6 +727,7 @@ void looper_copy(int s, int d)
     b->transpose = a->transpose;
     b->len = a->len;
     b->anchor = a->anchor;                           /* in phase with the original */
+    b->start = a->start;
     b->wraps = a->wraps;
     b->cur_pass = b->max_pass = b->rec_pass = 1;
     b->state = TS_PLAY;
@@ -767,18 +774,28 @@ void looper_init(void)
     }
     LP.song.step = -1;
     ab_state = 0;
+    park = 0;
+    count_jump = 0;
     looper_set_tempo(1200);
 }
+
+/* (new) the seconds a number of ticks last, at this tempo (a beat is 60 / bpm seconds) */
+static uint32_t ticks_s(int32_t t) { return t <= 0 || !LP.bpm10 ? 0 : (uint32_t)t * 5u / (4u * (uint32_t)LP.bpm10); }
+
+/* (new) where a start begins: the parked place (with the song on: its first step, from the start) */
+static int32_t start_tick(void) { return resume_on && park > 0 && !(LP.song.on && looper_song_len()) ? park : 0; }
 
 static void start_transport(int countin)
 {
     int i, song = LP.song.on && looper_song_len();
+    int32_t from = start_tick();                 /* (new) the parked place, or the start */
     if (song)                                    /* (17 Dec) the song from its first step: its scene at once */
         song_start();
     clk_start = !countin && LP.clock_src == CLK_INT;   /* with a count-in, Start goes out as it reaches tick 0 */
-    LP.gtick = countin ? -LP_BAR : 0;
+    LP.gtick = countin ? -LP_BAR : from;
+    count_jump = countin ? from : 0;             /* (the count-in is counted from the start; then it jumps to the place) */
     LP.gfrac = 0;
-    time_smp = 0;
+    park = 0;
     LP.xport = countin ? XP_COUNTIN : XP_PLAYING;
     LP.last_beat = floordiv(LP.gtick, LP_BEAT) - 1;
     LP.stop_at = (int32_t)0x80000000;
@@ -786,15 +803,20 @@ static void start_transport(int countin)
         song_schedule();                         /* its second step's scene (or its end) waiting */
     for (i = 0; i < LP_NTRK; i++) {
         track_lp_t *t = &LP.t[i];
-        t->anchor = 0;
+        if (from && t->len) {                    /* (new) from the parked place: every loop in the phase it stopped in */
+            int32_t a = modp(t->anchor, t->len);
+            t->anchor = a > from ? a - t->len : a;
+        } else {
+            t->anchor = 0;
+        }
         t->wraps = 0;
         t->pos = 0;
         t->cursor = 0;
         t->fresh_pass = 0;
         fresh_until[i] = 0;
         cursor_dirty[i] = 1;
-        if (t->state == TS_PLAY)
-            chase(i, 0);
+        if (t->state == TS_PLAY && (!timeline_on || from >= t->start))   /* (a part not begun leaves the knobs) */
+            chase(i, from && t->len ? modp(from - t->anchor, t->len) : 0);
     }
 }
 
@@ -834,6 +856,7 @@ void looper_stop(int at_bar_end)
     if (LP.clock_src == CLK_INT)
         midi_send(0xFC, 0, 0);                       /* master: Stop */
     clk_frac = 0;
+    park = resume_on && LP.xport == XP_PLAYING && LP.gtick > 0 ? LP.gtick : 0;   /* (new) the playhead stays where it stopped */
     LP.xport = XP_STOPPED;
     LP.gtick = 0;
     LP.stop_at = (int32_t)0x80000000;
@@ -945,7 +968,7 @@ void looper_rec_button(int i)
             reset_track(i);
             begin_pass(i, 0);
             t->state = TS_ARMED;
-            t->rec_start = 0;
+            t->rec_start = start_tick();             /* (new) at the parked place, or the start */
         } else {
             start_overdub(i);
         }
@@ -1292,6 +1315,8 @@ void looper_set_quant(int i, int on, int grid, int strength)
 int looper_seek_ok(void)
 {
     int i;
+    if (LP.xport == XP_STOPPED)                      /* (new) stopped: the playhead moves, the next start is from there */
+        return resume_on ? 0 : 1;
     if (LP.xport != XP_PLAYING || LP.gtick < 0)
         return 1;
     if (looper_following())
@@ -1309,16 +1334,11 @@ int looper_seek_ok(void)
     return 0;
 }
 
-/* samples a number of ticks last, at this tempo */
-static int64_t ticks_smp(int32_t dt) { return ((int64_t)dt * (int64_t)((uint32_t)(LP_BLOCK << 24) / tick_inc)) >> 8; }   /* (no 64-bit divide) */
-
-/* the play position to tick g: the time moves as far, every loop goes on from its place there (an anchor that would lie
+/* the play position to tick g: every loop goes on from its place there (an anchor that would lie
  * ahead of g is moved back by whole loop lengths: the phase is the same), what sounded ends */
 static void move_to(int32_t g)
 {
     int i;
-    int64_t nt = (int64_t)time_smp + ticks_smp(g - LP.gtick);
-    time_smp = nt < 0 ? 0 : (uint32_t)nt;
     LP.gtick = g;
     LP.last_beat = floordiv(g, LP_BEAT);             /* no click for the beat jumped to */
     for (i = 0; i < LP_NTRK; i++) {
@@ -1331,7 +1351,8 @@ static void move_to(int32_t g)
         t->fresh_pass = 0;
         fresh_until[i] = 0;
         cursor_dirty[i] = 1;
-        chase(i, play_pos(t));                       /* the knobs where the loop has them there */
+        if (!timeline_on || g >= t->start)           /* (a part not begun leaves the knobs) */
+            chase(i, play_pos(t));                   /* the knobs where the loop has them there */
     }
 }
 
@@ -1340,6 +1361,12 @@ void looper_seek(int beats)
     int32_t g;
     if (!beats || looper_seek_ok())
         return;
+    if (LP.xport == XP_STOPPED) {                    /* (new) the parked place moves (never before the start) */
+        park += (int32_t)beats * LP_BEAT;
+        if (park < 0)
+            park = 0;
+        return;
+    }
     g = LP.gtick + (int32_t)beats * LP_BEAT;
     if (g < 0)
         g = 0;
@@ -1379,7 +1406,6 @@ int looper_ab_check(int dir)
 void looper_ab_step(int dir)
 {
     int32_t snap;
-    int64_t st;
     if (looper_ab_check(dir))
         return;
     if (dir < 0) {
@@ -1387,15 +1413,13 @@ void looper_ab_step(int dir)
         return;
     }
     snap = floordiv(LP.gtick + LP_BEAT / 2, LP_BEAT) * LP_BEAT;
-    st = (int64_t)time_smp + ticks_smp(snap - LP.gtick);
-    st = st < 0 ? 0 : (int64_t)((uint32_t)st / LP_SR);
     if (ab_state == 0) {
         ab_a = snap;
-        ab_a_s = (uint32_t)st;
+        ab_a_s = ticks_s(snap);
         ab_state = 1;
     } else {
         ab_b = snap;
-        ab_b_s = (uint32_t)st;
+        ab_b_s = ticks_s(snap);
         ab_state = 2;
     }
 }
@@ -1431,8 +1455,6 @@ void looper_block(void)
             LP.gfrac = 0xFFFFu;
         }
     }
-    if (LP.gtick >= 0 && LP.xport == XP_PLAYING)
-        time_smp += LP_BLOCK;
     g1 = LP.gtick;
     if (LP.clock_src == CLK_INT) {                   /* master: a clock every 20 ticks, Start at tick 0 */
         int32_t c = floordiv(g0, 20) + 1, e = floordiv(g1, 20);
@@ -1447,8 +1469,15 @@ void looper_block(void)
             midi_send(0xF8, 0, 0);
         }
     }
-    if (LP.xport == XP_COUNTIN && g1 >= 0)
+    if (LP.xport == XP_COUNTIN && g1 >= 0) {
         LP.xport = XP_PLAYING;
+        if (count_jump) {                            /* (new) counted in: on from the parked place */
+            LP.gtick += count_jump;
+            g0 += count_jump;
+            g1 += count_jump;
+            count_jump = 0;
+        }
+    }
     /* the metronome: every beat crossed (the count-in always) */
     b = floordiv(g1, LP_BEAT);
     if (b != LP.last_beat && g1 > g0) {
@@ -1492,7 +1521,45 @@ void looper_block(void)
 
 /* -------------------------------------------------------------- queries --- */
 /* (new) the time played, in seconds, from the start (the playhead moves it, as it moves the position) */
-uint32_t looper_time_s(void) { return time_smp / LP_SR; }
+/* the time of the playhead on the timeline (a part recorded at 3:00 is at 3:00) */
+uint32_t looper_time_s(void)
+{
+    int32_t T = LP.xport == XP_PLAYING ? LP.gtick : LP.xport == XP_STOPPED ? park : 0;
+    return ticks_s(T < 0 ? 0 : T);
+}
+
+/* the place in the longest loop, in seconds: it wraps with the loop (with the A-B loop on, the time from A to B) */
+uint32_t looper_loop_time_s(void)
+{
+    int32_t T = LP.xport == XP_PLAYING ? LP.gtick : LP.xport == XP_STOPPED ? park : 0;
+    const track_lp_t *m = 0;
+    int i;
+    if (T < 0)
+        T = 0;
+    if (!(ab_state == 2 && LP.xport == XP_PLAYING))
+        for (i = 0; i < LP_NTRK; i++) {
+            const track_lp_t *t = &LP.t[i];
+            if (t->state == TS_PLAY && looper_has_loop(t) && (!m || t->len > m->len))
+                m = t;
+        }
+    if (m)
+        T = modp(T - m->anchor, m->len);
+    return ticks_s(T);
+}
+
+void looper_set_timeline(int on) { timeline_on = on ? 1 : 0; }
+int32_t looper_part_start(const track_lp_t *t) { return timeline_on ? t->start : 0; }
+
+/* (new) the parked playhead: where STOP left it, and moved while stopped; PLAY goes on from there */
+int32_t looper_park(void) { return park; }
+int32_t looper_park_pos(const track_lp_t *t) { return t->len ? modp(park - t->anchor, t->len) : 0; }
+void looper_rewind(void) { park = 0; }
+void looper_set_resume(int on)
+{
+    resume_on = on ? 1 : 0;
+    if (!resume_on)
+        park = 0;
+}
 
 int looper_bar_beat(int *bar, int *beat)
 {
