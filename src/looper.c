@@ -58,6 +58,8 @@ static int32_t quantum(void)
 static int32_t tpos(const track_lp_t *t, int32_t g) { return modp(g - t->anchor, t->len); }
 /* (new) the tick a part begins at */
 static int32_t pstart(const track_lp_t *t) { return timeline_on && t->start > t->anchor ? t->start : t->anchor; }
+/* (new) the tick a part ends at: a timeline part plays once, a loop goes on */
+static int32_t pend(const track_lp_t *t) { return timeline_on && t->once ? t->start + t->len : 0x7fffffff; }
 
 static inline int vis(const track_lp_t *t, const lev_t *e)
 {
@@ -383,6 +385,10 @@ static void finalize(int i)
     t->len = (uint16_t)(t->close_at - t->rec_start);
     t->anchor = t->close_at;                         /* position 0 = now (= rec_start + len, the same phase) */
     t->start = t->rec_start;                         /* (new) the part begins where the take began */
+    if (timeline_on) {                               /* and plays once from there: it has just been heard */
+        t->once = 1;
+        t->anchor = t->start;
+    }
     for (k = 0; k < t->nev; k++) {
         lev_t *e = &t->ev[k];
         e->cyc = 0;
@@ -469,6 +475,8 @@ static int32_t rec_pos(int i)
     if (t->state == TS_PLAY && t->od) {
         if (g < t->anchor)
             return t->anchor - g <= PREROLL ? 0 : -1;
+        if (g >= pend(t))                            /* (a part that has played: nothing to overdub) */
+            return -1;
         return tpos(t, g);
     }
     return -1;
@@ -672,10 +680,17 @@ static void play_track(int i, int32_t g0, int32_t g1)   /* global ticks g0 .. g1
 {
     track_lp_t *t = &LP.t[i];
     int32_t p0, span;
+    int ended = 0;
     if (!t->len || g1 <= pstart(t))
         return;
     if (g0 < pstart(t))                              /* (new) a part plays from its start on */
         g0 = pstart(t);
+    if (g0 >= pend(t))                               /* (new) and once: to its end */
+        return;
+    if (g1 > pend(t)) {
+        g1 = pend(t);
+        ended = 1;
+    }
     span = g1 - g0;
     p0 = tpos(t, g0);
     while (span > 0) {
@@ -689,6 +704,8 @@ static void play_track(int i, int32_t g0, int32_t g1)   /* global ticks g0 .. g1
         }
     }
     t->pos = (uint16_t)p0;
+    if (ended)                                       /* the part has played: what still sounds ends */
+        out_all_off(i);
 }
 
 /* ------------------------------------------------------------ transport --- */
@@ -728,6 +745,7 @@ void looper_copy(int s, int d)
     b->len = a->len;
     b->anchor = a->anchor;                           /* in phase with the original */
     b->start = a->start;
+    b->once = a->once;
     b->wraps = a->wraps;
     b->cur_pass = b->max_pass = b->rec_pass = 1;
     b->state = TS_PLAY;
@@ -803,7 +821,9 @@ static void start_transport(int countin)
         song_schedule();                         /* its second step's scene (or its end) waiting */
     for (i = 0; i < LP_NTRK; i++) {
         track_lp_t *t = &LP.t[i];
-        if (from && t->len) {                    /* (new) from the parked place: every loop in the phase it stopped in */
+        if (timeline_on && t->once && t->len) {  /* (new) a part of the timeline: its position 0 is its start */
+            t->anchor = t->start;
+        } else if (from && t->len) {             /* from the parked place: every loop in the phase it stopped in */
             int32_t a = modp(t->anchor, t->len);
             t->anchor = a > from ? a - t->len : a;
         } else {
@@ -815,7 +835,7 @@ static void start_transport(int countin)
         t->fresh_pass = 0;
         fresh_until[i] = 0;
         cursor_dirty[i] = 1;
-        if (t->state == TS_PLAY && (!timeline_on || from >= t->start))   /* (a part not begun leaves the knobs) */
+        if (t->state == TS_PLAY && (!timeline_on || (from >= t->start && from < pend(t))))   /* (a part not begun, or played, leaves the knobs) */
             chase(i, from && t->len ? modp(from - t->anchor, t->len) : 0);
     }
 }
@@ -1345,13 +1365,13 @@ static void move_to(int32_t g)
         track_lp_t *t = &LP.t[i];
         if (!t->len)
             continue;
-        if (t->anchor > g)
+        if (t->anchor > g && !(timeline_on && t->once))   /* (a part stays at its start) */
             t->anchor -= ((t->anchor - g + t->len - 1) / t->len) * t->len;
         out_all_off(i);                              /* what was sounding ends; the notes of the new place begin */
         t->fresh_pass = 0;
         fresh_until[i] = 0;
         cursor_dirty[i] = 1;
-        if (!timeline_on || g >= t->start)           /* (a part not begun leaves the knobs) */
+        if (!timeline_on || (g >= t->start && g < pend(t)))   /* (a part not begun, or played, leaves the knobs) */
             chase(i, play_pos(t));                   /* the knobs where the loop has them there */
     }
 }
@@ -1373,6 +1393,24 @@ void looper_seek(int beats)
     if (g == LP.gtick)
         return;
     move_to(g);
+}
+
+/* (new) the playhead in seconds: on to the whole second of the time shown (so the time counts 1, 2, 3 ...), back likewise */
+void looper_seek_s(int secs)
+{
+    int32_t cur, target;
+    uint32_t g;
+    if (!secs || looper_seek_ok())
+        return;
+    cur = LP.xport == XP_STOPPED ? park : LP.gtick;
+    target = (int32_t)ticks_s(cur) + secs;
+    if (target < 0)
+        target = 0;
+    g = ((uint32_t)target * 4u * (uint32_t)LP.bpm10 + 4u) / 5u;   /* the first tick of that second */
+    if (LP.xport == XP_STOPPED)
+        park = (int32_t)g;
+    else if ((int32_t)g != LP.gtick)
+        move_to((int32_t)g);
 }
 
 /* (new) the A-B loop: A and B are whole beats of the play position. While it is on and the play position reaches B, it
@@ -1549,6 +1587,7 @@ uint32_t looper_loop_time_s(void)
 
 void looper_set_timeline(int on) { timeline_on = on ? 1 : 0; }
 int32_t looper_part_start(const track_lp_t *t) { return timeline_on ? t->start : 0; }
+int32_t looper_part_end(const track_lp_t *t) { return pend(t); }
 
 /* (new) the parked playhead: where STOP left it, and moved while stopped; PLAY goes on from there */
 int32_t looper_park(void) { return park; }
@@ -1782,6 +1821,8 @@ static void clip_switch(int i, int s, int32_t anchor, int32_t at)
         t->cur_pass = t->max_pass = t->rec_pass = 1;
         t->state = TS_PLAY;
         t->anchor = anchor;
+        t->start = 0;                                /* (a scene's clip is a loop) */
+        t->once = 0;
         rebuild(t);
         cursor_dirty[i] = 1;
         if (LP.xport != XP_STOPPED)

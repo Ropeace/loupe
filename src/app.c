@@ -262,7 +262,7 @@ static void run(const cmd_t *c)
     case OP_MET: LP.met_on = c->a; break;   /* (only CHORD switches it on; recording leaves it as it is) */
     case OP_CLOSEQ: LP.close_q = c->a; break;
     case OP_AB: looper_ab_step(c->a ? -1 : 1); break;                 /* (new) the A-B loop: a = clear */
-    case OP_SEEK: looper_seek(c->a ? -(int)(c->b | c->c << 8) : (int)(c->b | c->c << 8)); break;   /* (new) the playhead: a = back, b = beats */
+    case OP_SEEK: looper_seek_s(c->a ? -(int)(c->b | c->c << 8) : (int)(c->b | c->c << 8)); break;   /* (new) the playhead, seconds */   /* (new) the playhead: a = back, b = beats */
     case OP_COUNTIN: LP.countin = c->a; break;
     case OP_MODE: LP.t[t].replace = c->b; break;
     case OP_FX: synth_set_fx(c->a, c->b); break;
@@ -1901,25 +1901,16 @@ static int notch(int k, int delta)
     return n;
 }
 
-/* (new) the timeline views: the bars each zoom step shows (0: the loops, as before), and how far knob 1 moves the
- * playhead a click at that zoom (beats; SHIFT: four times as far) */
-static uint32_t slen_(const char *s)
-{
-    uint32_t n = 0;
-    while (s[n])
-        n++;
-    return n;
-}
+/* (new) the timeline views: the bars each zoom step shows (0: the loops, as before) */
 static const uint16_t zoom_bars[8] = {0, 4, 8, 16, 32, 64, 128, 256};
-static const uint8_t zoom_beats[8] = {1, 1, 2, 4, 8, 16, 32, 64};
 int app_zoom_bars(int z) { return zoom_bars[z & 7]; }
 
-/* (new) the playhead knob: left back, right forward; a click is a beat in the loop view and more the more is in view
- * (a bar at 16 bars, 16 bars at 256); SHIFT: four times as far. The looper says when it can't move (looper_seek_ok) */
+/* (new) the playhead knob: left back, right forward, a second a click whatever the zoom, so the time counts 1, 2, 3 ...
+ * (turned fast, five seconds a click); nothing is drawn over the screen but what says why it can't move */
+static uint32_t ph_t;                            /* the time of the last click */
 static void playhead_turn(int pick)
 {
-    int why, beats;
-    char b[16], d[8];
+    int why, secs;
     if (!pick)
         return;
     why = looper_seek_ok();
@@ -1928,40 +1919,23 @@ static void playhead_turn(int pick)
               : why == 3 ? "NOT WHILE A SCENE, THE SONG OR A STOP WAITS" : "THE CLOCK LEADS: NOT FROM HERE");
         return;
     }
-    beats = zoom_beats[APP.zoom & 7] * (APP.shift ? 4 : 1);
-    APP.shift_used = 1;
-    push(OP_SEEK, pick < 0, beats & 255, beats >> 8);
-    b[0] = pick < 0 ? '-' : '+';
-    b[1] = 0;
-    fmt_int(d, beats % 4 ? beats : beats / 4);
-    scopy(b + 1, d, sizeof b - 1);
-    scopy(b + 1 + (int)slen_(b + 1), beats % 4 ? (beats == 1 ? " BEAT" : " BEATS") : (beats == 4 ? " BAR" : " BARS"),
-          sizeof b - 1 - slen_(b + 1));
-    pop("PLAYHEAD", b, -1);
-    APP.pop_knob = 0;                            /* (the knob row lights its name) */
+    secs = APP.now - ph_t < 40u ? 5 : 1;         /* turned fast: five seconds a click; turned on, a second each */
+    ph_t = APP.now;
+    push(OP_SEEK, pick < 0, secs & 255, secs >> 8);
     APP.dirty = 1;
 }
 
-/* (new) knob 3: the zoom. Right is in (toward the loops), left is out (the timeline, more bars at once) */
+/* (new) knob 3: the zoom. Right is in (toward the loops), left is out (the timeline, more bars at once). The knob row
+ * shows how far out; no box over the screen */
 static void zoom_turn(int pick)
 {
     int z;
-    char b[16], d[8];
     if (!pick)
         return;
     z = lp_clamp(APP.zoom + (pick < 0 ? 1 : -1), 0, 7);
     if (z == APP.zoom)
         return;
     APP.zoom = (uint8_t)z;
-    if (!z) {
-        scopy(b, "LOOP", sizeof b);
-    } else {
-        fmt_int(d, zoom_bars[z]);
-        scopy(b, d, sizeof b);
-        scopy(b + slen_(b), " BARS", sizeof b - slen_(b));
-    }
-    pop("ZOOM", b, -1);
-    APP.pop_knob = 2;
     APP.dirty = 1;
 }
 

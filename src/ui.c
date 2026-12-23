@@ -1988,9 +1988,10 @@ static void track_axis(const track_lp_t *t, axis_t *a)
         a->unit = t->len >= LP_BAR ? LP_BAR : LP_BEAT;
         a->nb = (a->len + a->unit - 1) / a->unit;
         if (LP.xport == XP_PLAYING) {
-            if (LP.gtick >= looper_part_start(t))   /* (new) none before the part begins */
+            if (LP.gtick >= looper_part_start(t) && LP.gtick < looper_part_end(t))   /* (new) none before a part begins or after it has played */
                 a->pos = t->pos < a->len ? t->pos : 0;
-        } else if (LP.xport == XP_STOPPED && looper_park() > 0 && looper_park() >= looper_part_start(t)) {
+        } else if (LP.xport == XP_STOPPED && looper_park() > 0 && looper_park() >= looper_part_start(t) &&
+                   looper_park() < looper_part_end(t)) {
             a->pos = looper_park_pos(t);         /* the parked playhead, red */
             a->parked = 1;
         }
@@ -2466,7 +2467,13 @@ static void knob_names(void)
         for (i = 0; i < 8; i++) {
             int x = i * 30, act = APP.pop_until && i == APP.pop_knob, ab = i == 1 ? looper_ab_state() : 0;
             int zm = i == 2 ? APP.zoom : 0;
-            gfx_text_c(x + 15, KR_Y - 3, &FONT_S, en[i], act || ab == 2 || zm ? C_ACC : i > 2 ? C_MUTED : C_SOFT);
+            char zl[8];
+            const char *lab = en[i];
+            if (zm) {                            /* the zoom: the bars in view */
+                fmt_int(zl, app_zoom_bars(zm));
+                lab = zl;
+            }
+            gfx_text_c(x + 15, KR_Y - 3, &FONT_S, lab, act || ab == 2 || zm ? C_ACC : i > 2 ? C_MUTED : C_SOFT);
             gfx_fill(x + 4, KR_Y + KR_H - 3, 22, 2, C_LANE);
             if (ab)
                 gfx_fill(x + 4, KR_Y + KR_H - 3, ab == 2 ? 22 : 11, 2, C_ACC);
@@ -2502,39 +2509,41 @@ static void strip_timeline(int i, int y, int h, uint16_t col, uint16_t bg)
 {
     const track_lp_t *t = &LP.t[i];
     static int16_t xp[ST_W];                     /* the picture's column for each column of the window */
-    int32_t span = tl_span(), v0 = tl_v0(), st = looper_part_start(t), len = t->len, x0 = -1, x, row;
+    int32_t span = tl_span(), v0 = tl_v0(), st = looper_part_start(t), en = looper_part_end(t), len = t->len;
+    int32_t x0 = -1, x1 = -1, x, row;
     uint16_t nc = t->muted ? C_MUTE_NOTE : col;
     for (x = 0; x < ST_W; x++) {
         int32_t T = v0 + x * span / ST_W, p;
-        if (T < st) {
+        if (T < st || T >= en) {                 /* before the part, or (a part played once) after it */
             xp[x] = -1;
             continue;
         }
         if (x0 < 0)
             x0 = x;
+        x1 = x + 1;
         p = ((T - t->anchor) % len + len) % len;
         xp[x] = (int16_t)(p * ST_W / len);
     }
-    if (x0 < 0) {                                /* the part begins after this window */
+    if (x0 < 0) {                                /* no part in this window */
         for (x = 0; x < ST_W; x += 4)
             gfx_fill(ST_X + x, y + h / 2, 2, 1, RGB(52, 52, 56));
         return;
     }
-    gfx_fill(ST_X + x0, y, ST_W - x0, h, bg);    /* the part: from its start on */
+    gfx_fill(ST_X + x0, y, x1 - x0, h, bg);      /* the part: from its start to its end, once */
     gfx_fill(ST_X + x0, y, 1, h, col);           /* its start */
     for (row = 0; row < ST_ROWS; row++) {
         const uint8_t *bits = strip_pic[i].bits[row];
         x = x0;
-        while (x < ST_W) {
-            int x1;
+        while (x < x1) {
+            int xe;
             if (xp[x] < 0 || !(bits[xp[x] >> 3] & (1u << (xp[x] & 7)))) {
                 x++;
                 continue;
             }
-            for (x1 = x + 1; x1 < ST_W && xp[x1] >= 0 && (bits[xp[x1] >> 3] & (1u << (xp[x1] & 7))); x1++)
+            for (xe = x + 1; xe < x1 && xp[xe] >= 0 && (bits[xp[xe] >> 3] & (1u << (xp[xe] & 7))); xe++)
                 ;
-            gfx_fill(ST_X + x, y + row, x1 - x, 1, nc);
-            x = x1;
+            gfx_fill(ST_X + x, y + row, xe - x, 1, nc);
+            x = xe;
         }
     }
 }

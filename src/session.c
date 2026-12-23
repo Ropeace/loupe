@@ -153,7 +153,7 @@ int session_save(int slot)
     for (i = 0; i < LP_NTRK; i++)
         loops += has_loop(&LP.t[i]);
     for (i = 0; i < LP_NTRK; i++)                /* (22 Dec) a part that begins after the start: its place is written */
-        starts |= has_loop(&LP.t[i]) && looper_part_start(&LP.t[i]) > 0;
+        starts |= has_loop(&LP.t[i]) && looper_part_end(&LP.t[i]) != 0x7fffffff;
     w_put((const uint8_t *)"LOUP", 4);
     for (i = 0, mix = 0; i < LP_NTRK; i++)      /* (10 Dec: a track's own effects away from neutral: v4, v5) */
         for (k = FX_LOW; k <= FX_LAST; k++)
@@ -278,7 +278,7 @@ int session_save(int slot)
     }
     if (starts) {                                /* (22 Dec) the timeline: where each part begins (ticks, 4 bytes each) */
         for (i = 0; i < LP_NTRK; i++) {
-            int32_t st = has_loop(&LP.t[i]) && looper_part_start(&LP.t[i]) > 0 ? looper_part_start(&LP.t[i]) : 0;
+            int32_t st = has_loop(&LP.t[i]) && looper_part_end(&LP.t[i]) != 0x7fffffff ? looper_part_start(&LP.t[i]) : -1;   /* -1: a loop */
             w_u16((int)(st & 0xFFFF));
             w_u16((int)((st >> 16) & 0xFFFF));
         }
@@ -482,10 +482,13 @@ static int parse(int slot, int apply)
             for (i = 0; i < LP_NTRK; i++) {
                 int32_t st = (int32_t)(sb[4 * i] | sb[4 * i + 1] << 8 | sb[4 * i + 2] << 16 | (uint32_t)sb[4 * i + 3] << 24);
                 LP.t[i].start = LP.t[i].len && st > 0 ? st : 0;
+                LP.t[i].once = LP.t[i].len && st >= 0;   /* a part of the timeline, or (-1) a loop */
             }
     } else if (ok && apply) {                    /* (a session from before: every part from the start) */
-        for (i = 0; i < LP_NTRK; i++)
+        for (i = 0; i < LP_NTRK; i++) {
             LP.t[i].start = 0;
+            LP.t[i].once = 0;
+        }
     }
     if (ok) {                                    /* the hash of everything read */
         uint32_t want = shash;

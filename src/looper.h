@@ -61,6 +61,7 @@ typedef struct {
     uint16_t len;                /* loop length in ticks, 0 = none */
     int32_t anchor;              /* global tick of position 0 */
     int32_t start;               /* (new) the tick the part begins at: it plays from there on (0: from the start) */
+    uint8_t once;                /* (new) a part of the timeline: it plays once, from start to start + len (0: a loop, as before) */
     int32_t rec_start;           /* TS_ARMED / TS_REC: global tick the take starts at */
     int32_t close_at;            /* TS_REC: the boundary it closes at (0x7fffffff = open) */
     uint8_t state, od;           /* od: overdubbing a playing loop */
@@ -207,6 +208,8 @@ void looper_ab_step(int dir);
 /* (new) the timeline: a part begins where its first take began and plays from there on, not before. 0 is the old way:
  * every loop from the start (the tests were written for it) */
 void looper_set_timeline(int on);
+int32_t looper_part_end(const track_lp_t *t);    /* where a part ends (a loop, or the timeline off: far on) */
+void looper_seek_s(int secs);                    /* the playhead on (negative: back) to the whole second of the time shown, secs on */
 int32_t looper_part_start(const track_lp_t *t);  /* where its part begins (0 with the timeline off) */
 uint32_t looper_loop_time_s(void);               /* the place in the longest loop, in seconds: it wraps with the loop */
 int32_t looper_park(void);                       /* (new) where the playhead stands while stopped (ticks) */
