@@ -122,6 +122,8 @@ void fx_text(int k, int v, char *out, int big);        /* an effect's value: FXG
                                                          * (-1 reverb send, -2 delay send, -3 pan, -4 duck) */
 void fmt_int(char *out, int v);
 void fmt_mss(char *out, uint32_t sec);
+uint32_t sound_rgb(int trk);                     /* (new) a track's color: from its sound (engine and patch) */
+uint32_t part_rgb(int trk, int sound);           /* (new) a part's: from the sound it was recorded with (0: the track's own) */
 int app_zoom_bars(int z);                        /* (new) the bars a timeline view shows (z 1..7), 0 for the loop view */           /* (new) m:ss, h:mm:ss from an hour */
 int app_has_trs_in(void);
 int app_recording(void);                         /* (the Library, remote.c) a track arming, recording or overdubbing */

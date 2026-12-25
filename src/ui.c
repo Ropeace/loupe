@@ -67,6 +67,10 @@ static void header_bar(const char *left, const char *right)
     gfx_text_r(232, 0, &FONT_M, right, C_ACC_INK);
 }
 
+#define C_SELY RGB(236, 196, 40)            /* (new) the selection: yellow */
+#define C_SELBG RGB(88, 76, 16)
+#define C_MARK RGB(90, 210, 255)             /* (new) the markers */
+
 static void main_header(void)
 {
     char b[24];
@@ -1129,7 +1133,7 @@ static void global_page(void)
         scat(right, APP.load ? " USB" : "USB ");
         scat(right, u);
     }
-    header_bar("GLOBAL 1/2", right);
+    header_bar("GLOBAL 1/3", right);
 
     /* 1 + 8: the tempo, its beats and its tenths, each underlined while its knob is in hand */
     on = k == 0 || k == 7;
@@ -1180,6 +1184,88 @@ static void global_page(void)
 
 /* (17 Dec) the GLOBE page's second page (GLOBE again): the keys' and the pads' velocity, the sustain pedal, the
  * scale the keys keep to and its key */
+/* (new) the color of a sound: one family for each engine, its shade for each patch, so a patch is known by its color
+ * wherever it shows (the strips, the notes) */
+static uint32_t snd_rgb(int e, int p);
+uint32_t sound_rgb(int trk) { return snd_rgb(synth_engine(trk), synth_preset(trk)); }
+uint32_t part_rgb(int trk, int sound)
+{
+    const snd_t *sn = sound ? looper_sound(sound) : 0;
+    return sn ? snd_rgb(sn->eng, sn->preset) : sound_rgb(trk);
+}
+
+static uint32_t snd_rgb(int e, int p)
+{
+    /* by engine number: VA teal, drums salmon, keys blue, EXT grey, organ amber, mallet pink, pluck lime, ... */
+    static const uint32_t FAM[12] = {0x5DCAA5, 0xF0997B, 0x85B7EB, 0xB4B2A9, 0xFAC775, 0xED93B1,
+                                     0x97C459, 0xAFA9EC, 0x28C8B4, 0xF06EAA, 0x5A96FA, 0xEB5046};
+    int sh = p & 3;
+    uint32_t c = FAM[(e < 0 ? 0 : e) % 12];
+    int r = (int)(c >> 16 & 255), g = (int)(c >> 8 & 255), b = (int)(c & 255);
+    if (sh == 1) {                                   /* lighter */
+        r += (255 - r) * 40 / 100;
+        g += (255 - g) * 40 / 100;
+        b += (255 - b) * 40 / 100;
+    } else if (sh == 2) {                            /* deeper */
+        r = r * 68 / 100;
+        g = g * 68 / 100;
+        b = b * 68 / 100;
+    } else if (sh == 3) {                            /* deeper and lighter again, to the side */
+        r = r * 85 / 100 + 30;
+        g = g * 85 / 100;
+        b = b * 85 / 100 + 30;
+        r = r > 255 ? 255 : r;
+        b = b > 255 ? 255 : b;
+    }
+    return (uint32_t)r << 16 | (uint32_t)g << 8 | (uint32_t)b;
+}
+
+/* (new) GLOBE page 3: each track's color and the sound it has (engine - patch) */
+static void global_page3(void)
+{
+    int i;
+    if (looper_sound_count()) {                      /* the song's sounds: each one's color and name, in two columns */
+        char r[12];
+        header_bar("GLOBAL 3/3", "SOUNDS");
+        for (i = 1; i <= looper_sound_count(); i++) {
+            const snd_t *sn = looper_sound(i);
+            int col = (i - 1) / 8, row = (i - 1) % 8, x = 6 + col * 118, y = 24 + row * 26;
+            char b[28];
+            gfx_fill(x, y + 3, 14, 14, rgb565(snd_rgb(sn->eng, sn->preset)));
+            fmt_int(r, i);
+            b[0] = 0;
+            scat(b, synth_engine_name(sn->eng));
+            scat(b, " - ");
+            scat(b, synth_preset_name(sn->eng, sn->preset));
+            gfx_text(x + 18, y + 4, &FONT_S, b, C_INK);
+        }
+        return;
+    }
+    header_bar("GLOBAL 3/3", "SOUNDS");
+    for (i = 0; i < LP_NTRK; i++) {
+        char b[40];
+        int y = 24 + i * 26, e = synth_engine(i);
+        uint16_t c = rgb565(sound_rgb(i));
+        const track_lp_t *t = &LP.t[i];
+        gfx_fill(6, y + 3, 16, 16, c);
+        fmt_int(b, i + 1);
+        gfx_text(28, y + 4, &FONT_S, b, C_SOFT);
+        b[0] = 0;
+        scat(b, synth_engine_name(e));
+        scat(b, " - ");
+        scat(b, synth_preset_name(e, synth_preset(i)));
+        gfx_text(42, y + 4, &FONT_S, b, looper_has_loop(t) ? C_INK : C_MUTED);
+        {                                            /* each part of the track: a chip in the color of its sound */
+            int k, x = SCR_W - 14;
+            int32_t st, ln;
+            int sd, ld;
+            for (k = looper_part_count(i) - 1; k >= 0; k--, x -= 9)
+                if (looper_part_get(i, k, &st, &ln, &sd, &ld))
+                    gfx_fill(x, y + 8, 7, 7, rgb565(part_rgb(i, sd)));
+        }
+    }
+}
+
 static void global_page2(void)
 {
     static const char *const curves[VC_COUNT] = {"SOFT", "NORM", "HARD", "FIX"};
@@ -1191,7 +1277,7 @@ static void global_page2(void)
     gl_y0 = 25;
     gl_rh = 30;
     gl_n = 7;
-    header_bar("GLOBAL 2/2", APP.pedal ? "PEDAL DOWN" : "LOUPE");
+    header_bar("GLOBAL 2/3", APP.pedal ? "PEDAL DOWN" : "LOUPE");
     y = gl_row(0, 0, "KEYS VELOCITY", k == 0);
     gl_choice(y, curves, VC_COUNT, APP.vel_keys, k == 0);
     y = gl_row(1, 1, "PADS VELOCITY", k == 1);
@@ -2276,7 +2362,7 @@ static void big_roll(void)
     const track_lp_t *t = &LP.t[i];
     const axis_t *a = &rl_ax[i];
     int x0 = drum ? 50 : 22, w = RL_X1 - x0, top = RL_Y, h = RL_H, span = rl_hi - rl_lo + 1, grid, lasty = -99;
-    uint16_t col = rgb565(TRACK_RGB[i]), bg = t->muted ? C_MUTE_LANE : C_LANE, nc, newc;
+    uint16_t col = rgb565(sound_rgb(i)), bg = t->muted ? C_MUTE_LANE : C_LANE, nc, newc;
     if (gfx_band_y1() <= RL_Y || gfx_band_y0() >= RL_Y + RL_H)
         return;
     if (!looper_has_loop(t) && t->state != TS_REC && t->state != TS_ARMED) {
@@ -2463,22 +2549,29 @@ static void knob_names(void)
         return;
     gfx_fill(0, KR_Y, SCR_W, KR_H, C_BG);
     if (APP.edit) {                              /* (new) EDIT: what each knob edits; the A-B loop shows its state */
-        static const char *const en[8] = {"HEAD", "A-B", "ZOOM", "SEL", "COPY", "PITCH", "FX1", "FX2"};
+        static const char *const en[8] = {"HEAD", "A-B", "ZOOM", "SEL", "COPY", "PITCH", "FX1", "MARK"};
         for (i = 0; i < 8; i++) {
             int x = i * 30, act = APP.pop_until && i == APP.pop_knob, ab = i == 1 ? looper_ab_state() : 0;
-            int zm = i == 2 ? APP.zoom : 0;
+            int zm = i == 2 ? APP.zoom : 0, sl = i == 3 ? looper_sel_get(0, 0) : 0, mk = i == 7 ? looper_mark_count() : 0;
             char zl[8];
             const char *lab = en[i];
             if (zm) {                            /* the zoom: the bars in view */
                 fmt_int(zl, app_zoom_bars(zm));
                 lab = zl;
             }
-            gfx_text_c(x + 15, KR_Y - 3, &FONT_S, lab, act || ab == 2 || zm ? C_ACC : i > 2 ? C_MUTED : C_SOFT);
+            if (mk) {                            /* the markers: how many */
+                fmt_int(zl, mk);
+                lab = zl;
+            }
+            gfx_text_c(x + 15, KR_Y - 3, &FONT_S, lab,
+                       sl ? C_SELY : act || ab == 2 || zm || mk ? C_ACC : i > 2 && i != 7 ? C_MUTED : C_SOFT);
             gfx_fill(x + 4, KR_Y + KR_H - 3, 22, 2, C_LANE);
             if (ab)
                 gfx_fill(x + 4, KR_Y + KR_H - 3, ab == 2 ? 22 : 11, 2, C_ACC);
             if (zm)                              /* the zoom: how far out */
                 gfx_fill(x + 4, KR_Y + KR_H - 3, 22 * zm / 7, 2, C_ACC);
+            if (sl)                              /* a selection: yellow */
+                gfx_fill(x + 4, KR_Y + KR_H - 3, 22, 2, C_SELY);
         }
         return;
     }
@@ -2503,6 +2596,35 @@ static int32_t tl_v0(void)                       /* the window: the page the pla
 {
     int32_t span = tl_span(), h = tl_head();
     return h < 0 ? 0 : h / span * span;
+}
+
+/* the columns the selection covers in this window (0: none in it) */
+static int sel_cols(int *x0, int *x1)
+{
+    int32_t a, b, span = tl_span(), v0 = tl_v0();
+    if (!looper_sel_get(&a, &b) || b <= v0 || a >= v0 + span)
+        return 0;
+    *x0 = a <= v0 ? 0 : (int)((a - v0) * ST_W / span);
+    *x1 = b >= v0 + span ? ST_W : (int)((b - v0) * ST_W / span);
+    if (*x1 <= *x0)
+        *x1 = *x0 + 1;
+    return 1;
+}
+
+/* a number in 3 x 5 digits (a marker's) */
+static int num35(int x, int y, int n, uint16_t c)
+{
+    static const uint8_t G[10][5] = {{7, 5, 5, 5, 7}, {2, 6, 2, 2, 7}, {7, 1, 7, 4, 7}, {7, 1, 7, 1, 7}, {5, 5, 7, 1, 1},
+                                     {7, 4, 7, 1, 7}, {7, 4, 7, 5, 7}, {7, 1, 1, 1, 1}, {7, 5, 7, 5, 7}, {7, 5, 7, 1, 7}};
+    int w = n >= 100 ? 3 : n >= 10 ? 2 : 1, i, r, k;
+    for (i = 0; i < w; i++) {
+        int d = w == 3 ? (i == 0 ? n / 100 : i == 1 ? n / 10 % 10 : n % 10) : w == 2 ? (i == 0 ? n / 10 : n % 10) : n;
+        for (r = 0; r < 5; r++)
+            for (k = 0; k < 3; k++)
+                if (G[d][r] & (4 >> k))
+                    gfx_fill(x + i * 4 + k, y + r, 1, 1, c);
+    }
+    return w * 4 - 1;
 }
 
 static void strip_timeline(int i, int y, int h, uint16_t col, uint16_t bg)
@@ -2531,6 +2653,11 @@ static void strip_timeline(int i, int y, int h, uint16_t col, uint16_t bg)
     }
     gfx_fill(ST_X + x0, y, x1 - x0, h, bg);      /* the part: from its start to its end, once */
     gfx_fill(ST_X + x0, y, 1, h, col);           /* its start */
+    {
+        int sx0, sx1;
+        if (i == APP.sel && sel_cols(&sx0, &sx1))   /* (new) the selection: yellow under the notes */
+            gfx_fill(ST_X + sx0, y, sx1 - sx0, h, C_SELBG);
+    }
     for (row = 0; row < ST_ROWS; row++) {
         const uint8_t *bits = strip_pic[i].bits[row];
         x = x0;
@@ -2548,6 +2675,41 @@ static void strip_timeline(int i, int y, int h, uint16_t col, uint16_t bg)
     }
 }
 
+/* (22 Dec) the parts that wait on track i, each in the color of its sound: its time, its notes by their pitch */
+static void strip_waiting(int i, int y, int h, uint16_t bg)
+{
+    int32_t span = tl_span(), v0 = tl_v0();
+    int k0 = looper_has_loop(&LP.t[i]) ? 1 : 0, j;
+    for (j = 0; j < LP_PARTS; j++) {
+        int32_t st, ln, tick;
+        int sd, ld, note, n, lo = 128, hi = -1, x0, x1;
+        uint16_t pc;
+        if (!looper_part_get(i, k0 + j, &st, &ln, &sd, &ld))
+            break;
+        if (st + ln <= v0 || st >= v0 + span)
+            continue;
+        x0 = st <= v0 ? 0 : (int)((st - v0) * ST_W / span);
+        x1 = st + ln >= v0 + span ? ST_W : (int)((st + ln - v0) * ST_W / span);
+        if (x1 <= x0)
+            x1 = x0 + 1;
+        pc = rgb565(part_rgb(i, sd));
+        gfx_fill(ST_X + x0, y, x1 - x0, h, bg);
+        if (st >= v0)
+            gfx_fill(ST_X + x0, y, 1, h, pc);
+        for (n = 0; looper_part_note(i, k0 + j, n, &tick, &note); n++) {
+            if (note < lo)
+                lo = note;
+            if (note > hi)
+                hi = note;
+        }
+        for (n = 0; looper_part_note(i, k0 + j, n, &tick, &note); n++) {
+            int px = (int)((st + tick - v0) * ST_W / span), row = hi > lo ? (hi - note) * (h - 1) / (hi - lo) : h / 2;
+            if (px >= x0 && px < x1)
+                gfx_fill(ST_X + px, y + row, 1, 1, pc);
+        }
+    }
+}
+
 /* the grid of the window and the playhead through the strips (red when stopped) */
 static void tl_overlay(void)
 {
@@ -2555,6 +2717,28 @@ static void tl_overlay(void)
     int k, x, y0 = ST_Y0, h = LP_NTRK * ST_DY;
     for (k = 1; k < 8; k++)                      /* a faint line every eighth of the window */
         gfx_fill(ST_X + k * ST_W / 8, y0, 1, h, RGB(40, 40, 44));
+    {                                            /* (new) the selection: a yellow line over and under each track, the edges on the selected */
+        int sx0, sx1, i;
+        if (sel_cols(&sx0, &sx1))
+            for (i = 0; i < LP_NTRK; i++) {
+                int yt = y0 + i * ST_DY;
+                gfx_fill(ST_X + sx0, yt, sx1 - sx0, 1, C_SELY);
+                gfx_fill(ST_X + sx0, yt + ST_DY - 1, sx1 - sx0, 1, C_SELY);
+                if (i == APP.sel) {
+                    gfx_fill(ST_X + sx0, yt, 1, ST_DY, C_SELY);
+                    gfx_fill(ST_X + sx1 - 1, yt, 1, ST_DY, C_SELY);
+                }
+            }
+    }
+    for (k = 0; k < looper_mark_count(); k++) {  /* (new) the markers: a line, its number at the top */
+        int32_t m = looper_mark_tick(k);
+        int mx = (int)((m - v0) * ST_W / span), n = k + 1, w = n >= 100 ? 11 : n >= 10 ? 7 : 3;
+        if (m < v0 || m >= v0 + span)
+            continue;
+        gfx_fill(ST_X + mx, y0, 1, h, C_MARK);
+        gfx_fill(ST_X + mx + 1, y0 + 1, w + 2, 7, C_BG);
+        num35(ST_X + mx + 2, y0 + 2, n, C_MARK);
+    }
     x = (int)((head - v0) * ST_W / span);
     if (head >= 0 && x >= 0 && x < ST_W)
         gfx_fill(ST_X + x, y0, 1, h, LP.xport == XP_PLAYING ? C_INK : C_REC);
@@ -2565,7 +2749,7 @@ static void strip(int i)
     const track_lp_t *t = &LP.t[i];
     const axis_t *a = &rl_ax[i];
     int yt = ST_Y0 + i * ST_DY, y = yt + 2, h = ST_ROWS, sel = i == APP.sel, row, b;
-    uint16_t col = rgb565(TRACK_RGB[i]), bg = t->muted ? C_MUTE_LANE : C_LANE;
+    uint16_t col = rgb565(part_rgb(i, t->sound)), bg = t->muted ? C_MUTE_LANE : C_LANE;
     if (gfx_band_y1() <= yt || gfx_band_y0() >= yt + ST_DY)
         return;
     if (sel) {
@@ -2586,10 +2770,13 @@ static void strip(int i)
     if (!looper_has_loop(t) || !strip_pic[i].ok) {   /* empty: a dotted line (a dashed box was busy at 7 pixels) */
         for (b = 0; b < ST_W; b += 4)
             gfx_fill(ST_X + b, y + h / 2, 2, 1, RGB(52, 52, 56));
+        if (TL_ON())                             /* (22 Dec) the parts that wait on it */
+            strip_waiting(i, y, h, bg);
         return;
     }
     if (TL_ON()) {                               /* (new) the timeline view */
         strip_timeline(i, y, h, col, bg);
+        strip_waiting(i, y, h, bg);
         return;
     }
     bar_cells(ST_X, y, ST_W, h, a, bg);
@@ -2823,7 +3010,7 @@ void ui_draw(void)
     switch (APP.page) {
     case PG_SOUND: sound_page(); break;
     case PG_LOOP: loop_page(); break;
-    case PG_GLOBAL: if (APP.gpage) global_page2(); else global_page(); break;
+    case PG_GLOBAL: if (APP.gpage == 2) global_page3(); else if (APP.gpage) global_page2(); else global_page(); break;
     case PG_SONG: song_page(); break;
     case PG_PATCH: patch_page(); break;
     case PG_SAVEAS: saveas_page(); break;

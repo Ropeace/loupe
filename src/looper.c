@@ -16,6 +16,10 @@ const char *const QG_NAME[QG_COUNT] = {"1/8", "1/16", "1/32", "1/8T", "1/16T"};
 #define LANE_BYTES ((LN_COUNT + 7) / 8)
 
 static uint32_t tick_inc;        /* ticks a block, Q16 */
+static int32_t marks[LP_MARKS];  /* (new) the markers on the timeline (ticks), in the order they were put */
+static uint8_t nmarks;
+static uint8_t sel_on;           /* (new) the selection (ticks), from the playhead */
+static int32_t sel_a, sel_b;
 static uint8_t ab_state;         /* (new) the A-B loop: 0 off, 1 A set, 2 on */
 static int32_t ab_a, ab_b;       /* its points, ticks (whole beats) */
 static uint32_t ab_a_s, ab_b_s;  /* and the time at each, seconds, for the screen */
@@ -377,6 +381,423 @@ static void rebuild(track_lp_t *t)
     }
 }
 
+/* ------------------------------------------------------------------- parts --- */
+/* (22 Dec) A track keeps the part it plays and records on in its event array, as ever; the parts it has besides wait in a
+ * store shared by all tracks (5 bytes an event) with their start, length and sound. The playhead entering a waiting
+ * part swaps it in (the loaded one goes to the store); a part brings its sound, kept in a table of the song's sounds,
+ * and when no part is on the track it has its own sound again. */
+static lpart_t pt[LP_NTRK][LP_PARTS];
+static uint16_t st_n;                                  /* events the store holds */
+static uint16_t st_tick[LP_STORE] LP_BIG;
+static uint8_t st_kind[LP_STORE] LP_BIG, st_d1[LP_STORE] LP_BIG, st_d2[LP_STORE] LP_BIG;
+static snd_t snds[LP_SOUNDS];
+static uint8_t nsnd;
+static snd_t live[LP_NTRK];                            /* a track's own sound, kept while a part's is on it */
+static uint8_t pad_cur[LP_NTRK];                       /* the sound it has now: 0 its own, else a part's (index + 1) */
+static uint8_t parts_full_flag;
+static int32_t head_tick(void);
+static int32_t start_tick(void);
+
+static int part_window(const track_lp_t *t, int32_t *a, int32_t *b)   /* the loaded part, when it is one of the timeline */
+{
+    if (!timeline_on || !t->once || !looper_has_loop(t))
+        return 0;
+    *a = t->start;
+    *b = t->start + t->len;
+    return 1;
+}
+
+static int snd_same(const snd_t *a, const snd_t *b)
+{
+    const uint8_t *p = (const uint8_t *)a, *q = (const uint8_t *)b;
+    uint32_t k;
+    for (k = 0; k < sizeof *a; k++)
+        if (p[k] != q[k])
+            return 0;
+    return 1;
+}
+
+static int snd_add(const snd_t *s)                     /* its place + 1, 0: the table is full */
+{
+    int k;
+    for (k = 0; k < nsnd; k++)
+        if (snd_same(&snds[k], s))
+            return k + 1;
+    if (nsnd >= LP_SOUNDS)
+        return 0;
+    snds[nsnd] = *s;
+    return ++nsnd;
+}
+
+static void sound_enter(int i, int s)                  /* the track sounds as part sound s (1..) */
+{
+    if (s < 1 || s > nsnd || pad_cur[i] == s)
+        return;
+    if (pad_cur[i])
+        out_snap(i, &snds[pad_cur[i] - 1]);            /* what was tweaked on that part's sound stays with it */
+    else
+        out_snap(i, &live[i]);
+    out_unsnap(i, &snds[s - 1]);
+    pad_cur[i] = (uint8_t)s;
+}
+
+static void sound_leave(int i)                         /* the track's own sound again */
+{
+    if (!pad_cur[i])
+        return;
+    out_snap(i, &snds[pad_cur[i] - 1]);
+    out_unsnap(i, &live[i]);
+    pad_cur[i] = 0;
+}
+
+static void store_remove(int i, int j)                 /* a waiting part goes: the store closes over it */
+{
+    lpart_t p = pt[i][j];
+    uint16_t k;
+    int ti, tj;
+    for (k = p.off; (uint32_t)k + p.n < st_n; k++) {
+        st_tick[k] = st_tick[k + p.n];
+        st_kind[k] = st_kind[k + p.n];
+        st_d1[k] = st_d1[k + p.n];
+        st_d2[k] = st_d2[k + p.n];
+    }
+    st_n = (uint16_t)(st_n - p.n);
+    for (ti = 0; ti < LP_NTRK; ti++)
+        for (tj = 0; tj < LP_PARTS; tj++)
+            if (pt[ti][tj].used && pt[ti][tj].off > p.off)
+                pt[ti][tj].off = (uint16_t)(pt[ti][tj].off - p.n);
+    pt[i][j].used = 0;
+}
+
+static void parts_free_all(int i)
+{
+    int j;
+    for (j = 0; j < LP_PARTS; j++)
+        if (pt[i][j].used)
+            store_remove(i, j);
+}
+
+/* the loaded part to the store, the track empty (1; 0: no room, or it is not a part of the timeline) */
+static int part_out(int i)
+{
+    track_lp_t *t = &LP.t[i];
+    int j;
+    uint16_t n = 0, r;
+    int8_t tr = t->transpose;
+    if (!looper_has_loop(t))
+        return 1;
+    if (!timeline_on || !t->once)
+        return 0;
+    for (j = 0; j < LP_PARTS && pt[i][j].used; j++)
+        ;
+    if (j == LP_PARTS)
+        return 0;
+    for (r = 0; r < t->nev; r++)
+        if (vis(t, &t->ev[r]))
+            n++;
+    if (n > LP_STORE - st_n)
+        return 0;
+    pt[i][j].start = t->start;
+    pt[i][j].len = t->len;
+    pt[i][j].off = st_n;
+    pt[i][j].n = n;
+    pt[i][j].sound = t->sound;
+    pt[i][j].used = 1;
+    for (r = 0; r < t->nev; r++) {
+        const lev_t *e = &t->ev[r];
+        if (!vis(t, e))
+            continue;
+        st_tick[st_n] = e->tick;
+        st_kind[st_n] = e->kind;
+        st_d1[st_n] = e->d1;
+        st_d2[st_n] = e->d2;
+        st_n++;
+    }
+    out_all_off(i);
+    reset_track(i);                                  /* empty (its history ends: the part is as it sounds) */
+    t->transpose = tr;
+    return 1;
+}
+
+/* waiting part j is loaded (the loaded one must be empty) */
+static int part_in(int i, int j)
+{
+    track_lp_t *t = &LP.t[i];
+    lpart_t p = pt[i][j];
+    uint16_t r;
+    int8_t tr = t->transpose;
+    if (looper_has_loop(t) || p.n > LP.sc[i].top)
+        return 0;
+    reset_track(i);
+    t->transpose = tr;
+    for (r = 0; r < p.n; r++) {
+        lev_t *e = &t->ev[r];
+        e->tick = e->etick = st_tick[p.off + r];
+        e->kind = st_kind[p.off + r];
+        e->d1 = st_d1[p.off + r];
+        e->d2 = st_d2[p.off + r];
+        e->born = 1;
+        e->dead = 0;
+        e->cyc = 0;
+    }
+    t->nev = p.n;
+    t->len = p.len;
+    t->start = p.start;
+    t->once = 1;
+    t->anchor = p.start;
+    t->sound = p.sound;
+    t->cur_pass = t->max_pass = t->rec_pass = 1;
+    t->state = TS_PLAY;
+    t->wraps = 0;
+    fresh_until[i] = 0;
+    rebuild(t);
+    cursor_dirty[i] = 1;
+    store_remove(i, j);
+    return 1;
+}
+
+static int part_activate(int i, int j)                 /* the loaded part to the store, waiting part j in its place */
+{
+    if (!part_out(i)) {
+        parts_full_flag = 1;
+        return 0;
+    }
+    return part_in(i, j);
+}
+
+/* the part of track i that is on in [g0, g1) is the loaded one (a waiting part that is on is swapped in); its sound with
+ * it (sound_too), or the track's own when none is on */
+static void parts_sync(int i, int32_t g0, int32_t g1, int sound_too)
+{
+    track_lp_t *t = &LP.t[i];
+    int32_t a, b;
+    int j, best = -1, on;
+    if (!timeline_on || t->state == TS_ARMED || t->state == TS_REC || t->od)
+        return;
+    on = part_window(t, &a, &b) && a < g1 && b > g0;
+    if (!on) {
+        for (j = 0; j < LP_PARTS; j++)
+            if (pt[i][j].used && pt[i][j].start < g1 && pt[i][j].start + pt[i][j].len > g0 &&
+                (best < 0 || pt[i][j].start < pt[i][best].start))
+                best = j;
+        if (best >= 0 && part_activate(i, best))
+            on = 1;
+    }
+    if (!sound_too)
+        return;
+    if (on && t->sound)
+        sound_enter(i, t->sound);
+    else if (!on)
+        sound_leave(i);
+}
+
+static void parts_at(int32_t T)                        /* the playhead at T: every track holds the part there */
+{
+    int i;
+    for (i = 0; i < LP_NTRK; i++)
+        parts_sync(i, T, T + 1, 0);
+}
+
+/* a REC press: at the playhead inside a part it goes on that part (with its sound); outside every part it is a new
+ * part (the loaded one goes to the store), with the track's own sound. 0: no room for it */
+static int parts_choose(int i)
+{
+    track_lp_t *t = &LP.t[i];
+    int32_t T = LP.xport == XP_STOPPED || LP.gtick < 0 ? start_tick() : LP.gtick, a, b;
+    int j;
+    if (!timeline_on || t->state == TS_ARMED || t->state == TS_REC || t->od)
+        return 1;
+    if (looper_has_loop(t) && !t->once)
+        return 1;                                      /* a loop from before the timeline: as ever */
+    if (part_window(t, &a, &b) && T >= a && T < b) {
+        sound_enter(i, t->sound);
+        return 1;
+    }
+    for (j = 0; j < LP_PARTS; j++)
+        if (pt[i][j].used && T >= pt[i][j].start && T < pt[i][j].start + pt[i][j].len) {
+            if (!part_activate(i, j))
+                return 0;
+            sound_enter(i, t->sound);
+            return 1;
+        }
+    if (looper_has_loop(t) && !part_out(i)) {
+        parts_full_flag = 1;
+        return 0;
+    }
+    sound_leave(i);                                    /* the new part has the track's own sound */
+    return 1;
+}
+
+int looper_part_count(int trk)
+{
+    int j, n = looper_has_loop(&LP.t[trk]) ? 1 : 0;
+    for (j = 0; j < LP_PARTS; j++)
+        n += pt[trk][j].used;
+    return n;
+}
+
+int looper_part_get(int trk, int k, int32_t *start, int32_t *len, int *sound, int *loaded)
+{
+    const track_lp_t *t = &LP.t[trk];
+    int j;
+    if (looper_has_loop(t)) {
+        if (k == 0) {
+            *start = t->once && timeline_on ? t->start : 0;
+            *len = t->len;
+            *sound = t->sound;
+            *loaded = 1;
+            return 1;
+        }
+        k--;
+    }
+    for (j = 0; j < LP_PARTS; j++)
+        if (pt[trk][j].used && k-- == 0) {
+            *start = pt[trk][j].start;
+            *len = pt[trk][j].len;
+            *sound = pt[trk][j].sound;
+            *loaded = 0;
+            return 1;
+        }
+    return 0;
+}
+
+int looper_part_wait_get(int trk, int k, int32_t *start, int *len, int *sound, int *n)
+{
+    int j, c = 0;
+    for (j = 0; j < LP_PARTS; j++) {
+        if (!pt[trk][j].used || c++ != k)
+            continue;
+        *start = pt[trk][j].start;
+        *len = pt[trk][j].len;
+        *sound = pt[trk][j].sound;
+        *n = pt[trk][j].n;
+        return 1;
+    }
+    return 0;
+}
+
+void looper_part_wait_ev(int trk, int k, int r, uint8_t *ev5)
+{
+    int j, c = 0, at;
+    for (j = 0; j < LP_PARTS; j++) {
+        if (!pt[trk][j].used || c++ != k)
+            continue;
+        at = pt[trk][j].off + r;
+        ev5[0] = (uint8_t)(st_tick[at] & 255);
+        ev5[1] = (uint8_t)(st_tick[at] >> 8);
+        ev5[2] = st_kind[at];
+        ev5[3] = st_d1[at];
+        ev5[4] = st_d2[at];
+        return;
+    }
+}
+
+int looper_part_note(int trk, int k, int n, int32_t *tick, int *note)
+{
+    const track_lp_t *t = &LP.t[trk];
+    int j, c = 0;
+    uint16_t r;
+    if (looper_has_loop(t)) {
+        if (k == 0) {
+            for (r = 0; r < t->nev; r++)
+                if (vis(t, &t->ev[r]) && t->ev[r].kind == EV_NOTEON && c++ == n) {
+                    *tick = t->ev[r].etick;
+                    *note = t->ev[r].d1;
+                    return 1;
+                }
+            return 0;
+        }
+        k--;
+    }
+    for (j = 0; j < LP_PARTS; j++)
+        if (pt[trk][j].used && k-- == 0) {
+            for (r = 0; r < pt[trk][j].n; r++)
+                if (st_kind[pt[trk][j].off + r] == EV_NOTEON && c++ == n) {
+                    *tick = st_tick[pt[trk][j].off + r];
+                    *note = st_d1[pt[trk][j].off + r];
+                    return 1;
+                }
+            return 0;
+        }
+    return 0;
+}
+
+int looper_sound_count(void) { return nsnd; }
+const snd_t *looper_sound(int idx) { return idx >= 1 && idx <= nsnd ? &snds[idx - 1] : 0; }
+int looper_parts_full(void)
+{
+    int f = parts_full_flag;
+    parts_full_flag = 0;
+    return f;
+}
+
+void looper_parts_leave(void)
+{
+    int i;
+    for (i = 0; i < LP_NTRK; i++)
+        sound_leave(i);
+}
+
+void looper_parts_forget(void)
+{
+    int i;
+    for (i = 0; i < LP_NTRK; i++) {
+        parts_free_all(i);
+        pad_cur[i] = 0;
+    }
+    st_n = 0;
+    nsnd = 0;
+}
+
+int looper_sound_load(int idx, const snd_t *s)
+{
+    if (idx < 1 || idx > LP_SOUNDS)
+        return 0;
+    snds[idx - 1] = *s;
+    if (idx > nsnd)
+        nsnd = (uint8_t)idx;
+    return 1;
+}
+
+static int ld_j = -1, ld_trk, ld_left;                 /* the waiting part a session is loading */
+
+int looper_part_wait_new(int trk, int32_t start, int len, int sound, int n)
+{
+    int j;
+    if (trk < 0 || trk >= LP_NTRK || len <= 0 || len > LP_MAXLEN || n < 0 || n > LP_STORE - st_n)
+        return 0;
+    for (j = 0; j < LP_PARTS && pt[trk][j].used; j++)
+        ;
+    if (j == LP_PARTS)
+        return 0;
+    pt[trk][j].start = start;
+    pt[trk][j].len = (uint16_t)len;
+    pt[trk][j].sound = (uint8_t)sound;
+    pt[trk][j].off = st_n;
+    pt[trk][j].n = (uint16_t)n;
+    pt[trk][j].used = 1;
+    st_n = (uint16_t)(st_n + n);                     /* its events are put in the room it has now */
+    ld_j = j;
+    ld_trk = trk;
+    ld_left = n;
+    return 1;
+}
+
+int looper_part_wait_put(const uint8_t *ev5)
+{
+    int at;
+    if (ld_j < 0 || ld_left <= 0)
+        return 0;
+    at = pt[ld_trk][ld_j].off + pt[ld_trk][ld_j].n - ld_left;
+    st_tick[at] = (uint16_t)(ev5[0] | ev5[1] << 8);
+    st_kind[at] = ev5[2];
+    st_d1[at] = ev5[3];
+    st_d2[at] = ev5[4];
+    if (--ld_left == 0)
+        ld_j = -1;
+    return 1;
+}
+
 /* the first take closes: its length is known now */
 static void finalize(int i)
 {
@@ -386,8 +807,11 @@ static void finalize(int i)
     t->anchor = t->close_at;                         /* position 0 = now (= rec_start + len, the same phase) */
     t->start = t->rec_start;                         /* (new) the part begins where the take began */
     if (timeline_on) {                               /* and plays once from there: it has just been heard */
+        snd_t sn;
         t->once = 1;
         t->anchor = t->start;
+        out_snap(i, &sn);                            /* its sound: the track's, now */
+        t->sound = (uint8_t)snd_add(&sn);
     }
     for (k = 0; k < t->nev; k++) {
         lev_t *e = &t->ev[k];
@@ -733,6 +1157,8 @@ void looper_copy(int s, int d)
         return;
     out_all_off(d);
     reset_track(d);
+    parts_free_all(d);                               /* (22 Dec) the copy is the one part, with the sound it was copied with */
+    pad_cur[d] = 0;
     b->q_on = a->q_on;
     b->q_grid = a->q_grid;
     b->q_str = a->q_str;
@@ -746,6 +1172,7 @@ void looper_copy(int s, int d)
     b->anchor = a->anchor;                           /* in phase with the original */
     b->start = a->start;
     b->once = a->once;
+    b->sound = a->sound;
     b->wraps = a->wraps;
     b->cur_pass = b->max_pass = b->rec_pass = 1;
     b->state = TS_PLAY;
@@ -782,6 +1209,10 @@ void looper_init(void)
         reset_track(i);
     }
     hn = hr = 0;
+    st_n = 0;
+    nsnd = 0;
+    lp_memset(pt, 0, sizeof pt);
+    lp_memset(pad_cur, 0, sizeof pad_cur);
     looper_load_scenes(0);
     LP.close_q = CQ_BAR;
     LP.countin = 1;
@@ -792,6 +1223,8 @@ void looper_init(void)
     }
     LP.song.step = -1;
     ab_state = 0;
+    nmarks = 0;
+    sel_on = 0;
     park = 0;
     count_jump = 0;
     looper_set_tempo(1200);
@@ -813,6 +1246,7 @@ static void start_transport(int countin)
     LP.gtick = countin ? -LP_BAR : from;
     count_jump = countin ? from : 0;             /* (the count-in is counted from the start; then it jumps to the place) */
     LP.gfrac = 0;
+    parts_at(from);                                  /* (22 Dec) the part at the start is the loaded one */
     park = 0;
     LP.xport = countin ? XP_COUNTIN : XP_PLAYING;
     LP.last_beat = floordiv(LP.gtick, LP_BEAT) - 1;
@@ -881,6 +1315,8 @@ void looper_stop(int at_bar_end)
     LP.gtick = 0;
     LP.stop_at = (int32_t)0x80000000;
     LP.song.step = -1;
+    looper_parts_leave();                            /* (22 Dec) every track its own sound again; the part under the playhead loaded */
+    parts_at(park);
     for (i = 0; i < LP_NTRK; i++)                    /* scene changes still waiting: made (play starts there) */
         if (LP.sc[i].next >= 0)
             clip_switch(i, LP.sc[i].next, 0, 0);
@@ -978,6 +1414,8 @@ void looper_rec_button(int i)
     int starting;
     if (LP.sc[i].next >= 0)                          /* a change waiting: now, the take is for where it goes */
         switch_now(i);
+    if (!parts_choose(i))                            /* (22 Dec) the part under the playhead, or a new one */
+        return;
     starting = t->state == TS_EMPTY || (t->state == TS_PLAY && !t->od) || !looper_has_loop(t);
     if (starting && t->state != TS_REC && t->state != TS_ARMED)
         end_others(i);
@@ -1151,6 +1589,8 @@ void looper_clear(int i)
     t->cur_pass = 0;                                 /* nothing visible: every lane goes back */
     restore_gone(i, before);
     reset_track(i);
+    parts_free_all(i);                               /* (22 Dec) the whole track: every part */
+    sound_leave(i);
     out_all_off(i);
 }
 
@@ -1385,6 +1825,7 @@ void looper_seek(int beats)
         park += (int32_t)beats * LP_BEAT;
         if (park < 0)
             park = 0;
+        parts_at(park);
         return;
     }
     g = LP.gtick + (int32_t)beats * LP_BEAT;
@@ -1393,6 +1834,155 @@ void looper_seek(int beats)
     if (g == LP.gtick)
         return;
     move_to(g);
+}
+
+/* (new) the markers, and the selection */
+static int32_t head_tick(void) { return LP.xport == XP_PLAYING ? (LP.gtick < 0 ? 0 : LP.gtick) : LP.xport == XP_STOPPED ? park : 0; }
+static int32_t secs_ticks(int secs) { return (int32_t)(((uint32_t)secs * 4u * (uint32_t)LP.bpm10 + 4u) / 5u); }
+
+int looper_mark_count(void) { return nmarks; }
+int32_t looper_mark_tick(int i) { return i >= 0 && i < nmarks ? marks[i] : 0; }
+
+void looper_mark_step(int dir)
+{
+    int i;
+    int32_t g = head_tick();
+    if (dir < 0) {
+        if (nmarks)
+            nmarks--;
+        return;
+    }
+    if (nmarks >= LP_MARKS)
+        return;
+    for (i = 0; i < nmarks; i++)                     /* one place, one number */
+        if (marks[i] == g)
+            return;
+    marks[nmarks++] = g;
+}
+
+void looper_mark_load(int n, const int32_t *ticks)
+{
+    int i;
+    nmarks = 0;
+    for (i = 0; i < n && i < LP_MARKS; i++)
+        marks[nmarks++] = ticks[i] < 0 ? 0 : ticks[i];
+}
+
+int looper_sel_get(int32_t *a, int32_t *b)
+{
+    if (!sel_on)
+        return 0;
+    if (a)
+        *a = sel_a;
+    if (b)
+        *b = sel_b;
+    return 1;
+}
+
+void looper_sel_clear(void) { sel_on = 0; }
+
+/* right: it starts at the playhead and grows `secs` seconds a click; left: it shortens, and is gone at its start */
+void looper_sel_step(int dir, int secs)
+{
+    int32_t d = secs_ticks(secs);
+    if (!sel_on) {
+        if (dir < 0)
+            return;
+        sel_a = head_tick();
+        sel_b = sel_a + d;
+        sel_on = 1;
+        return;
+    }
+    if (dir > 0) {
+        sel_b += d;
+    } else {
+        sel_b -= d;
+        if (sel_b <= sel_a)
+            sel_on = 0;
+    }
+}
+
+/* what the selection holds on track i is deleted: a pass of its own, so undo brings it back. A note goes with its
+ * note-off; a note that begins before the selection stays whole */
+int looper_delete_sel(int i)
+{
+    track_lp_t *t = &LP.t[i];
+    uint8_t before[LANE_BYTES];
+    int32_t ra = 0, rb = 0, pa = 0, span = sel_b - sel_a;
+    uint16_t k, j;
+    int n = 0, once = timeline_on && t->once;
+    if (!sel_on || span <= 0)
+        return 0;
+    if (timeline_on) {                               /* (22 Dec) the selection is in a part that waits: it is loaded */
+        int32_t a, b;
+        int j;
+        if (!(part_window(t, &a, &b) && sel_a < b && sel_b > a))
+            for (j = 0; j < LP_PARTS; j++)
+                if (pt[i][j].used && sel_a < pt[i][j].start + pt[i][j].len && sel_b > pt[i][j].start) {
+                    part_activate(i, j);
+                    break;
+                }
+    }
+    if (!looper_has_loop(t))
+        return 0;
+    if (once) {                                      /* a part: its ticks from its start */
+        ra = sel_a - t->start;
+        rb = sel_b - t->start;
+        if (ra < 0)
+            ra = 0;
+        if (rb > t->len)
+            rb = t->len;
+        if (ra >= rb)
+            return 0;
+    } else if (span >= t->len) {
+        ra = 0;
+        rb = t->len;
+        once = 1;
+    } else {
+        pa = modp(sel_a - t->anchor, t->len);
+    }
+#define IN_SEL(tk) (once ? ((tk) >= ra && (tk) < rb) : modp((tk) - pa, t->len) < span)
+    for (k = 0; k < t->nev; k++) {
+        const lev_t *e = &t->ev[k];
+        if (vis(t, e) && (e->kind == EV_NOTEON || looper_is_auto(e)) && IN_SEL(e->etick))
+            n++;
+    }
+    if (!n)
+        return 0;
+    lanes_present(t, before);
+    t->od = 0;
+    t->pend = 0;
+    begin_pass(i, 0);
+    t->fresh_pass = 0;
+    for (k = 0; k < t->nev; k++) {
+        lev_t *e = &t->ev[k];
+        if (!vis(t, e) || !IN_SEL(e->etick))
+            continue;
+        if (looper_is_auto(e)) {
+            e->dead = t->cur_pass;
+        } else if (e->kind == EV_NOTEON) {
+            int best = -1;
+            int32_t bd = 0;
+            e->dead = t->cur_pass;
+            for (j = 0; j < t->nev; j++) {           /* its note-off: the next one of that note */
+                const lev_t *o = &t->ev[j];
+                int32_t d;
+                if (o->kind != EV_NOTEOFF || o->d1 != e->d1 || !vis(t, o))
+                    continue;
+                d = modp(o->etick - e->etick, t->len);
+                if (best < 0 || d < bd) {
+                    best = j;
+                    bd = d;
+                }
+            }
+            if (best >= 0)
+                t->ev[best].dead = t->cur_pass;
+        }
+    }
+#undef IN_SEL
+    restore_gone(i, before);
+    out_all_off(i);
+    return 1;
 }
 
 /* (new) the playhead in seconds: on to the whole second of the time shown (so the time counts 1, 2, 3 ...), back likewise */
@@ -1407,10 +1997,12 @@ void looper_seek_s(int secs)
     if (target < 0)
         target = 0;
     g = ((uint32_t)target * 4u * (uint32_t)LP.bpm10 + 4u) / 5u;   /* the first tick of that second */
-    if (LP.xport == XP_STOPPED)
+    if (LP.xport == XP_STOPPED) {
         park = (int32_t)g;
-    else if ((int32_t)g != LP.gtick)
+        parts_at(park);                              /* (22 Dec) the part there is the loaded one */
+    } else if ((int32_t)g != LP.gtick) {
         move_to((int32_t)g);
+    }
 }
 
 /* (new) the A-B loop: A and B are whole beats of the play position. While it is on and the play position reaches B, it
@@ -1535,6 +2127,7 @@ void looper_block(void)
     song_tick(g1);                               /* (17 Dec) the song: the step that just began waits for the next */
     for (i = 0; i < LP_NTRK; i++) {
         track_lp_t *t = &LP.t[i];
+        parts_sync(i, from[i], g1, 1);               /* (22 Dec) the part that is on, with its sound */
         switch (t->state) {
         case TS_ARMED:
             if (g1 >= t->rec_start)
@@ -1592,7 +2185,11 @@ int32_t looper_part_end(const track_lp_t *t) { return pend(t); }
 /* (new) the parked playhead: where STOP left it, and moved while stopped; PLAY goes on from there */
 int32_t looper_park(void) { return park; }
 int32_t looper_park_pos(const track_lp_t *t) { return t->len ? modp(park - t->anchor, t->len) : 0; }
-void looper_rewind(void) { park = 0; }
+void looper_rewind(void)
+{
+    park = 0;
+    parts_at(0);
+}
 void looper_set_resume(int on)
 {
     resume_on = on ? 1 : 0;

@@ -134,7 +134,7 @@ static void cat(char *d, const char *s, int max)
 enum {
     OP_NOTE, OP_PARAM, OP_BEND, OP_PRESS, OP_MOD, OP_REC, OP_PLAY, OP_STOP, OP_UNDO, OP_REDO, OP_CLEAR, OP_MUTE,
     OP_QUANT, OP_TEMPO, OP_LEVEL, OP_ENGINE, OP_PRESET, OP_MET, OP_CLOSEQ, OP_COUNTIN, OP_MODE, OP_FX, OP_CLICK,
-    OP_ENDREC, OP_LENGTH, OP_CLEARAUTO, OP_SWING, OP_RT, OP_CLKSRC, OP_ARP, OP_REPEAT, OP_TRANS, OP_COPY, OP_SEEK, OP_AB,
+    OP_ENDREC, OP_LENGTH, OP_CLEARAUTO, OP_SWING, OP_RT, OP_CLKSRC, OP_ARP, OP_REPEAT, OP_TRANS, OP_COPY, OP_SEEK, OP_AB, OP_SEL, OP_MARK, OP_DELSEL,
     OP_UPATCH, OP_SCENE, OP_SCENE_CANCEL, OP_TSCENE, OP_SCENE_CLEAR, OP_SCENE_COPY, OP_SONG
 };
 typedef struct { uint8_t op, a, b, c; } cmd_t;
@@ -261,7 +261,13 @@ static void run(const cmd_t *c)
     }
     case OP_MET: LP.met_on = c->a; break;   /* (only CHORD switches it on; recording leaves it as it is) */
     case OP_CLOSEQ: LP.close_q = c->a; break;
-    case OP_AB: looper_ab_step(c->a ? -1 : 1); break;                 /* (new) the A-B loop: a = clear */
+    case OP_AB: looper_ab_step(c->a ? -1 : 1); break;
+    case OP_SEL: looper_sel_step(c->a ? -1 : 1, c->b | c->c << 8); break;       /* (new) the selection: a = shorter, seconds */
+    case OP_MARK: looper_mark_step(c->a ? -1 : 1); break;                     /* (new) a marker at the playhead, or the last away */
+    case OP_DELSEL:                              /* (new) what the selection holds on the track */
+        if (looper_delete_sel(t))
+            looper_sel_clear();
+        break;                 /* (new) the A-B loop: a = clear */
     case OP_SEEK: looper_seek_s(c->a ? -(int)(c->b | c->c << 8) : (int)(c->b | c->c << 8)); break;   /* (new) the playhead, seconds */   /* (new) the playhead: a = back, b = beats */
     case OP_COUNTIN: LP.countin = c->a; break;
     case OP_MODE: LP.t[t].replace = c->b; break;
@@ -1110,10 +1116,15 @@ static void mute_pad(int i)
         if (!APP.shift_held)
             APP.shift = 0;
         first[i] = 0;
-        push(OP_CLEAR, i, 0, 0);
         m[0] = 0;
         cat(m, TRACK_NAME[i], (int)sizeof m);
-        cat(m, " CLEARED", (int)sizeof m);
+        if (looper_sel_get(0, 0)) {              /* (new) a selection: only what it holds on this track goes */
+            push(OP_DELSEL, i, 0, 0);
+            cat(m, ": SELECTION DELETED", (int)sizeof m);
+        } else {
+            push(OP_CLEAR, i, 0, 0);
+            cat(m, " CLEARED", (int)sizeof m);
+        }
         toast(m);
         return;
     }
@@ -1700,8 +1711,8 @@ void loupe_button(int id, int down)
             APP.sess_pending = -1;
             if (APP.page == PG_SESSION)
                 sessions_refresh();
-        } else if (APP.page == PG_GLOBAL && !APP.gpage) {   /* (17 Dec) GLOBE again: its second page */
-            APP.gpage = 1;
+        } else if (APP.page == PG_GLOBAL && APP.gpage < 2) {   /* (17 Dec) GLOBE again: its second page, (22 Dec) the third */
+            APP.gpage++;
             APP.dirty = 1;
         } else {
             toggle_page(PG_GLOBAL);
@@ -1939,6 +1950,29 @@ static void zoom_turn(int pick)
     APP.dirty = 1;
 }
 
+/* (new) knob 4: the selection, from the playhead: right makes it longer (a second a click, five when turned fast),
+ * left shorter; it shows yellow on the timeline */
+static uint32_t sl_t;
+static void sel_turn(int pick)
+{
+    int secs;
+    if (!pick)
+        return;
+    secs = APP.now - sl_t < 40u ? 5 : 1;
+    sl_t = APP.now;
+    push(OP_SEL, pick < 0, secs & 255, secs >> 8);
+    APP.dirty = 1;
+}
+
+/* (new) knob 8: right puts the next marker number at the playhead, left takes the last away */
+static void mark_turn(int pick)
+{
+    if (!pick)
+        return;
+    push(OP_MARK, pick < 0, 0, 0);
+    APP.dirty = 1;
+}
+
 /* (new) the A-B loop knob: right sets A, then B (at the nearest beat of the play position); left clears it */
 static void ab_turn(int pick)
 {
@@ -1988,6 +2022,10 @@ static void knob_turn(int k, int delta, int pick)
             ab_turn(pick);
         else if (k == 2)
             zoom_turn(pick);
+        else if (k == 3)
+            sel_turn(pick);
+        else if (k == 7)
+            mark_turn(pick);
         else if (pick)
             toast("EDIT: THIS KNOB IS NOT BUILT YET");
         return;
@@ -2102,6 +2140,8 @@ static void knob_turn(int k, int delta, int pick)
         break;
     }
     case PG_GLOBAL:
+        if (APP.gpage == 2)                      /* (22 Dec) page 3: the sounds, to read */
+            break;
         if (APP.gpage) {                         /* (17 Dec) page 2: velocity, the pedal, the scale */
             if (k == 0 && pick) {
                 APP.vel_keys = (uint8_t)lp_clamp(APP.vel_keys + (pick > 0 ? 1 : -1), 0, VC_COUNT - 1);
@@ -2464,6 +2504,8 @@ void loupe_control(uint32_t now)
         APP.settings_at = 0;
     }
     autosave(now);
+    if (looper_parts_full())                     /* (22 Dec) a part that could not be kept: no room, or four parts waiting already */
+        toast("NO ROOM FOR ANOTHER PART ON THIS TRACK");
     if (LP.scene_full) {                         /* a scene copy that didn't fit on a track */
         uint8_t f = LP.scene_full;
         char m[40];

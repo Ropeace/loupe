@@ -23,8 +23,13 @@
  *                plays, its kept clips (count); each clip: its scene, len (2), events (2), the events as above
  *   the song (17 Dec, written when it has steps or is on; header flag 2): on, its end (1: stop), then its 16 steps,
  *                each its scene (8: none) and bars (older firmware can't read a song with one: its hash is further on)
- *   the parts' starts (22 Dec, written when a part begins after the start; header flag 4): per track, the tick its
- *                part begins at (4); older firmware can't read it (its hash is further on)
+ *   the parts' starts (22 Dec, written when a track has a part of the timeline; header flag 4): per track, the tick
+ *                its part begins at (4 bytes), or -1 for a loop; older firmware can't read it (its hash is further on)
+ *   the markers (22 Dec, written when there are any; header flag 8): how many (1), then each one's tick (4 bytes)
+ *   the parts' sounds (22 Dec, header flag 16, when the song has sounds): how many (1), each sound's 211 bytes (engine, patch,
+ *                user patch, edit, sends, pan, duck, mod send, its 8 effects, effects on, velocity amount, 32 parameters
+ *                (2), 128 drum parameters), the loaded part's sound on each track (1 each), then for each track its
+ *                waiting parts: how many (1), each start (4), length (2), sound (1), events (2), the events (5 each)
  *   the FNV-1a hash of everything before it (4)
  * Version 1 (step 6) is read too: no effects (the defaults; sends 0), no transpose, no arp. Versions: 2 the base,
  * 3 with scenes, 4 with the tracks' own effects (10 Dec: written only when one is away from neutral, so a session
@@ -168,7 +173,8 @@ int session_save(int slot)
     w_u8(APP.met_level);
     w_u8(synth_fx(FXG_MASTER));
     w_u8(LP.clock_src);
-    w_u8((song ? 2 : 0) | (starts ? 4 : 0));     /* (17 Dec, 22 Dec) the flags: a song block, the parts' starts */
+    w_u8((song ? 2 : 0) | (starts ? 4 : 0) | (looper_mark_count() ? 8 : 0) |
+         (looper_sound_count() ? 16 : 0));   /* (17, 22 Dec) the flags: a song block, the parts' starts, the markers, the parts' sounds */
     w_u8(synth_fx(FXG_SIZE));
     w_u8(synth_fx(FXG_TONE));
     w_u8(synth_fx(FXG_TIME));
@@ -283,6 +289,61 @@ int session_save(int slot)
             w_u16((int)((st >> 16) & 0xFFFF));
         }
     }
+    if (looper_mark_count()) {                   /* (22 Dec) the markers: how many, then each one's tick (4 bytes) */
+        w_u8(looper_mark_count());
+        for (i = 0; i < looper_mark_count(); i++) {
+            w_u16((int)(looper_mark_tick(i) & 0xFFFF));
+            w_u16((int)((looper_mark_tick(i) >> 16) & 0xFFFF));
+        }
+    }
+    if (looper_sound_count()) {                  /* (22 Dec) the song's sounds, and the parts that wait on each track */
+        int n = looper_sound_count(), j;
+        w_u8(n);
+        for (k = 1; k <= n; k++) {
+            const snd_t *sn = looper_sound(k);
+            int m;
+            w_u8(sn->eng);
+            w_u8(sn->preset);
+            w_u8(sn->user);
+            w_u8(sn->edit);
+            w_u8(sn->send[0]);
+            w_u8(sn->send[1]);
+            w_u8(sn->pan);
+            w_u8(sn->duck);
+            w_u8(sn->msend);
+            for (m = 0; m < 8; m++)
+                w_u8(sn->ins[m]);
+            w_u8(sn->ins_on);
+            w_u8(sn->vamt);
+            for (m = 0; m < 32; m++)
+                w_u16(sn->p[m] & 0xFFFF);
+            for (m = 0; m < 128; m++)
+                w_u8(sn->sp[m]);
+        }
+        for (i = 0; i < LP_NTRK; i++)            /* the loaded part's sound on each track */
+            w_u8(LP.t[i].sound);
+        for (i = 0; i < LP_NTRK; i++) {
+            int32_t st;
+            int ln, sd, ne, nw = 0;
+            while (looper_part_wait_get(i, nw, &st, &ln, &sd, &ne))
+                nw++;
+            w_u8(nw);
+            for (j = 0; j < nw; j++) {
+                uint8_t e5[5];
+                int r;
+                looper_part_wait_get(i, j, &st, &ln, &sd, &ne);
+                w_u16((int)(st & 0xFFFF));
+                w_u16((int)((st >> 16) & 0xFFFF));
+                w_u16(ln);
+                w_u8(sd);
+                w_u16(ne);
+                for (r = 0; r < ne; r++) {
+                    looper_part_wait_ev(i, j, r, e5);
+                    w_put(e5, 5);
+                }
+            }
+        }
+    }
     h[0] = (uint8_t)shash;
     h[1] = (uint8_t)(shash >> 8);
     h[2] = (uint8_t)(shash >> 16);
@@ -313,8 +374,11 @@ static int parse(int slot, int apply)
     ok = r_get(h, 16) && h[0] == 'L' && h[1] == 'O' && h[2] == 'U' && h[3] == 'P' && h[4] >= 1 && h[4] <= 5
          && h[5] == LP_NTRK;
     v = ok ? h[4] : 0;
-    if (ok && apply)
+    if (ok && apply) {
+        looper_parts_leave();                    /* (22 Dec) every track its own sound; no waiting parts, no sounds: the session's come */
+        looper_parts_forget();
         looper_load_scenes(0);                   /* (no kept clips: the tracks' loops load into empty arrays) */
+    }
     if (ok && v >= 2)
         ok = r_get(fx, 16);
     if (ok && apply) {
@@ -490,6 +554,79 @@ static int parse(int slot, int apply)
             LP.t[i].once = 0;
         }
     }
+    if (ok && (h[15] & 8)) {                     /* (22 Dec) the markers */
+        uint8_t mc, mb[4 * LP_MARKS];
+        int32_t mt[LP_MARKS];
+        ok = r_get(&mc, 1) && mc <= LP_MARKS && r_get(mb, 4 * mc);
+        if (ok && apply) {
+            for (i = 0; i < mc; i++)
+                mt[i] = (int32_t)(mb[4 * i] | mb[4 * i + 1] << 8 | mb[4 * i + 2] << 16 | (uint32_t)mb[4 * i + 3] << 24);
+            looper_mark_load(mc, mt);
+        }
+    } else if (ok && apply) {
+        looper_mark_load(0, 0);
+    }
+    if (ok && (h[15] & 16)) {                    /* (22 Dec) the song's sounds, and the parts that wait */
+        uint8_t ns, b1[19], b2[64], b3[128], e5[5], pb[8];
+        int m, j;
+        ok = r_get(&ns, 1) && ns <= LP_SOUNDS;
+        for (k = 1; ok && k <= ns; k++) {
+            snd_t sn;
+            ok = r_get(b1, 19) && r_get(b2, 64) && r_get(b3, 128);
+            if (!ok || !apply)
+                continue;
+            lp_memset(&sn, 0, sizeof sn);
+            sn.eng = b1[0];
+            sn.preset = b1[1];
+            sn.user = b1[2];
+            sn.edit = b1[3];
+            sn.send[0] = b1[4];
+            sn.send[1] = b1[5];
+            sn.pan = b1[6];
+            sn.duck = b1[7];
+            sn.msend = b1[8];
+            for (m = 0; m < 8; m++)
+                sn.ins[m] = b1[9 + m];
+            sn.ins_on = b1[17];
+            sn.vamt = b1[18];
+            for (m = 0; m < 32; m++)
+                sn.p[m] = (int16_t)(b2[2 * m] | b2[2 * m + 1] << 8);
+            for (m = 0; m < 128; m++)
+                sn.sp[m] = b3[m];
+            looper_sound_load(k, &sn);
+        }
+        for (i = 0; ok && i < LP_NTRK; i++) {    /* the loaded part's sound on each track */
+            uint8_t sd;
+            ok = r_get(&sd, 1) && sd <= ns;
+            if (ok && apply)
+                LP.t[i].sound = LP.t[i].len ? sd : 0;
+        }
+        for (i = 0; ok && i < LP_NTRK; i++) {
+            uint8_t nw;
+            ok = r_get(&nw, 1) && nw <= LP_PARTS;
+            for (j = 0; ok && j < nw; j++) {
+                int32_t st;
+                int ln, sd, ne, r;
+                ok = r_get(pb, 7);
+                if (!ok)
+                    break;
+                st = (int32_t)(pb[0] | pb[1] << 8 | pb[2] << 16 | (uint32_t)pb[3] << 24);
+                ln = pb[4] | pb[5] << 8;
+                sd = pb[6];
+                ok = r_get(pb, 2) && sd <= ns;
+                ne = ok ? pb[0] | pb[1] << 8 : 0;
+                if (ok && ne > LP_STORE)
+                    ok = 0;
+                if (ok && apply)
+                    ok = looper_part_wait_new(i, st, ln, sd, ne);
+                for (r = 0; ok && r < ne; r++) {
+                    ok = r_get(e5, 5);
+                    if (ok && apply)
+                        looper_part_wait_put(e5);
+                }
+            }
+        }
+    }
     if (ok) {                                    /* the hash of everything read */
         uint32_t want = shash;
         uint8_t hb[4];
@@ -546,7 +683,7 @@ int session_load(int slot)
  * keeps (the loop's and its kept clips') and its clips, the scenes and the hash */
 int session_size_bound(void)
 {
-    int i, s, n = 16 + 16 + 2 + 4 + 2 + 2 * LP_SONG_STEPS + 4 * LP_NTRK;   /* (+ the song, the parts' starts) */
+    int i, s, n = 16 + 16 + 2 + 4 + 2 + 2 * LP_SONG_STEPS + 4 * LP_NTRK + 1 + 4 * LP_MARKS + 1 + LP_SOUNDS * 211 + LP_NTRK * 2 + LP_PARTS * LP_NTRK * 9 + 5 * LP_STORE;   /* (+ the song, the starts, the markers, the sounds and waiting parts) */
     for (i = 0; i < LP_NTRK; i++) {
         n += 12 + SP_COUNT + 1 + 16 * 8 + 16 + 8 + 2 + 2;
         n += 5 * (LP.t[i].nev + (LP_MAXEV - LP.sc[i].top));

@@ -786,6 +786,52 @@ void out_param(int trk_i, int id, int value) { synth_set_param(trk_i, id, value)
 void out_bend(int trk_i, int value14) { synth_bend(trk_i, value14); }
 void out_press(int trk_i, int value) { synth_press(trk_i, value); }
 void out_all_off(int trk_i) { synth_all_off(trk_i); }
+
+/* (new) a part's sound as a value, to keep: everything synth_copy copies but the level (the fader is the mix's, not
+ * the instrument's) */
+typedef char snd_p_fits[sizeof(trk[0].p) == sizeof(((snd_t *)0)->p) ? 1 : -1];
+typedef char snd_sp_fits[sizeof(dpart[0].sp) == sizeof(((snd_t *)0)->sp) ? 1 : -1];
+void out_snap(int s, snd_t *o)
+{
+    lp_memset(o, 0, sizeof *o);                      /* (no stray padding: two snapshots of one sound are equal) */
+    o->eng = part[s].eng;
+    o->preset = part[s].preset;
+    o->user = part[s].user;
+    o->edit = dpart[s].edit;
+    o->send[0] = part[s].send[0];
+    o->send[1] = part[s].send[1];
+    o->pan = part[s].pan;
+    o->duck = part[s].duck;
+    o->msend = part[s].msend;
+    o->vamt = part[s].vamt;
+    o->ins_on = part[s].ins_on;
+    lp_memcpy(o->ins, part[s].ins, sizeof o->ins);
+    lp_memcpy(o->p, trk[s].p, sizeof o->p);
+    lp_memcpy(o->sp, dpart[s].sp, sizeof o->sp);
+}
+
+void out_unsnap(int d, const snd_t *o)
+{
+    int k;
+    synth_all_off(d);
+    part[d].eng = o->eng;
+    eng_reset(d);
+    synth_load_preset(d, o->preset);
+    part[d].user = o->user;
+    lp_memcpy(trk[d].p, o->p, sizeof trk[d].p);
+    lp_memcpy(dpart[d].sp, o->sp, sizeof dpart[d].sp);
+    dpart[d].edit = o->edit;
+    for (k = 0; k < NSLOT; k++)
+        dpart[d].L[k].key.type = 0xFF;               /* the drum voices set up again from the values */
+    part[d].send[0] = o->send[0];
+    part[d].send[1] = o->send[1];
+    part[d].pan = o->pan;
+    part[d].duck = o->duck;
+    part[d].msend = o->msend;
+    part[d].vamt = o->vamt;
+    lp_memcpy(part[d].ins, o->ins, sizeof part[d].ins);
+    part[d].ins_on = o->ins_on;
+}
 void out_click(int accent)
 {
     click_amp = 65536;

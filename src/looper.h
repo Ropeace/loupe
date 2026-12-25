@@ -62,6 +62,7 @@ typedef struct {
     int32_t anchor;              /* global tick of position 0 */
     int32_t start;               /* (new) the tick the part begins at: it plays from there on (0: from the start) */
     uint8_t once;                /* (new) a part of the timeline: it plays once, from start to start + len (0: a loop, as before) */
+    uint8_t sound;               /* (new) the sound the part was recorded with: 1 + its place in the song's sounds (0: the track's own) */
     int32_t rec_start;           /* TS_ARMED / TS_REC: global tick the take starts at */
     int32_t close_at;            /* TS_REC: the boundary it closes at (0x7fffffff = open) */
     uint8_t state, od;           /* od: overdubbing a playing loop */
@@ -85,6 +86,7 @@ typedef struct {
 } track_lp_t;
 
 #define LP_SCENES 8
+typedef struct { int32_t start; uint16_t len, off, n; uint8_t sound, used; } lpart_t;   /* a waiting part (looper.c) */
 typedef struct { uint16_t off, n, len; } lclip_t;   /* a kept clip: ev[off .. off + n) of its track, its length */
 typedef struct {
     lclip_t c[LP_SCENES];        /* each scene's clip (len 0: none); the one of the scene playing unused (the loop) */
@@ -143,6 +145,16 @@ void out_bend(int trk, int value14);
 void out_press(int trk, int value);
 void out_mod(int trk, int value);
 void out_all_off(int trk);
+
+/* (new) a sound, whole: what a part of the timeline is played with (its instrument, patch and settings, not the level) */
+typedef struct {
+    uint8_t eng, preset, user, edit;
+    uint8_t send[2], pan, duck, msend, ins[8], ins_on, vamt;
+    int16_t p[32];               /* the part's parameters (SP_COUNT) */
+    uint8_t sp[128];             /* a drum kit's sounds' parameters (NSLOT x DS_COUNT) */
+} snd_t;
+void out_snap(int trk, snd_t *s);                /* the track's sound now */
+void out_unsnap(int trk, const snd_t *s);        /* the track sounds as s (what sounds ends) */
 void out_click(int accent);
 
 void looper_init(void);
@@ -212,6 +224,38 @@ int32_t looper_part_end(const track_lp_t *t);    /* where a part ends (a loop, o
 void looper_seek_s(int secs);                    /* the playhead on (negative: back) to the whole second of the time shown, secs on */
 int32_t looper_part_start(const track_lp_t *t);  /* where its part begins (0 with the timeline off) */
 uint32_t looper_loop_time_s(void);               /* the place in the longest loop, in seconds: it wraps with the loop */
+/* (new) parts: a track keeps one part loaded (the loop it plays and records on) and up to LP_PARTS waiting, each with
+ * its own start, length and sound; the playhead entering a waiting part loads it, and the track takes its sound. The
+ * song's sounds (LP_SOUNDS) are kept once each, however many parts use them */
+#define LP_PARTS 4
+#define LP_SOUNDS 16
+#define LP_STORE 1500            /* events the waiting parts keep, 5 bytes each */
+int looper_part_count(int trk);                  /* parts of the track, the loaded one first */
+int looper_part_get(int trk, int k, int32_t *start, int32_t *len, int *sound, int *loaded);   /* sound: 0 the track's own */
+int looper_part_note(int trk, int k, int n, int32_t *tick, int *note);   /* the n-th note of part k: 1 when there is one */
+int looper_sound_count(void);
+const snd_t *looper_sound(int idx);              /* idx 1.. */
+int looper_parts_full(void);                     /* a part could not be kept (no room): 1, then it clears */
+void looper_parts_leave(void);                   /* every track back to its own sound (stop; a session load) */
+void looper_parts_forget(void);                  /* no waiting parts, no sounds (a session load) */
+int looper_part_wait_new(int trk, int32_t start, int len, int sound, int n);   /* a session's waiting part (then its n events) */
+int looper_part_wait_put(const uint8_t *ev5);    /* the next event of it: tick (2), kind, d1, d2 */
+int looper_sound_load(int idx, const snd_t *s);  /* a session's sound at idx (1..) */
+int looper_part_wait_get(int trk, int k, int32_t *start, int *len, int *sound, int *n);   /* the k-th waiting part */
+void looper_part_wait_ev(int trk, int k, int r, uint8_t *ev5);   /* its r-th event */
+
+/* (new) markers on the timeline (EDIT, knob 8): turn right puts the next number at the playhead, left takes the last away */
+#define LP_MARKS 100
+int looper_mark_count(void);
+int32_t looper_mark_tick(int i);                 /* marker i + 1's place (ticks) */
+void looper_mark_step(int dir);
+void looper_mark_load(int n, const int32_t *ticks);   /* a session's markers */
+/* (new) the selection on the timeline (EDIT, knob 4): from the playhead, right makes it longer, left shorter; SHIFT + a
+ * track's bottom pad then deletes only what the selection holds on that track (an undoable pass) */
+int looper_sel_get(int32_t *a, int32_t *b);      /* 1 when there is one: from a to b (ticks) */
+void looper_sel_step(int dir, int secs);
+void looper_sel_clear(void);
+int looper_delete_sel(int trk);                  /* 1 when something was deleted */
 int32_t looper_park(void);                       /* (new) where the playhead stands while stopped (ticks) */
 int32_t looper_park_pos(const track_lp_t *t);    /* ... and where that is in a loop */
 void looper_rewind(void);                        /* STOP again: back to the start */
