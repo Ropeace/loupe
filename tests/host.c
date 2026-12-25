@@ -247,9 +247,10 @@ static void turn(int k, int delta, int times)
 static void globe_press(void)
 {
     int open = APP.page == PG_GLOBAL && !APP.shift;
+    int n;
     loupe_button(BTN_GLOBE, 1);
     loupe_button(BTN_GLOBE, 0);
-    if (open && APP.page == PG_GLOBAL) {
+    for (n = 0; open && n < 3 && APP.page == PG_GLOBAL; n++) {   /* (22 Dec: three pages) */
         loupe_button(BTN_GLOBE, 1);
         loupe_button(BTN_GLOBE, 0);
     }
@@ -6022,8 +6023,9 @@ int main(int argc, char **argv)
         APP.vel_keys = APP.vel_pads = VC_NORMAL;
         APP.vel_fixed = 100;
         APP.pedal_on = 1;
-        btn(BTN_GLOBE);                          /* (page 2 -> closed) */
-        CHECK(APP.page == PG_MAIN, "GLOBE on the second page closes it");
+        btn(BTN_GLOBE);                          /* (page 2 -> page 3 -> closed) */
+        btn(BTN_GLOBE);
+        CHECK(APP.page == PG_MAIN, "GLOBE on the last page closes it");
         /* a recorded note held by the pedal: the loop has it as long as the pedal held it */
         synth_set_engine(2, ENG_VA);
         synth_load_preset(2, 0);
@@ -6532,6 +6534,103 @@ int main(int argc, char **argv)
             t->start = 0;
             CHECK(saved && session_load(sl) && t->start == st && t->len == LP_BAR, "TIMELINE: a saved session keeps where the part begins");
         }
+        {   /* (new) markers: knob 8 right puts the next number at the playhead, left takes the last away */
+            int32_t m1;
+            looper_rewind();
+            looper_seek_s(2);
+            looper_mark_step(1);
+            looper_seek_s(3);
+            looper_mark_step(1);
+            looper_mark_step(1);                 /* the same place again: no second number */
+            CHECK(looper_mark_count() == 2 && looper_mark_tick(1) > looper_mark_tick(0), "MARKERS: numbered in the order put, one to a place");
+            m1 = looper_mark_tick(0);
+            {
+                int sl2 = 5, ok = session_save(sl2);
+                looper_mark_step(-1);
+                looper_mark_step(-1);
+                CHECK(looper_mark_count() == 0, "MARKERS: left takes the last away");
+                CHECK(ok && session_load(sl2) && looper_mark_count() == 2 && looper_mark_tick(0) == m1,
+                      "MARKERS: a saved session keeps them");
+            }
+            looper_mark_step(-1);
+            looper_mark_step(-1);
+            looper_rewind();
+            APP.page = PG_MAIN;
+            APP.edit = 1;
+            run_ms(60);
+            loupe_knob(7, 2);
+            run_ms(60);
+            CHECK(looper_mark_count() == 1, "EDIT: knob 8 right puts a marker at the playhead");
+            loupe_knob(7, -2);
+            run_ms(60);
+            CHECK(looper_mark_count() == 0, "EDIT: knob 8 left takes it away");
+            APP.edit = 0;
+        }
+        {   /* (new) the sound's color: a family for each engine; the GLOBE page 3 lists each track's */
+            uint32_t c1;
+            synth_set_engine(5, ENG_VA);
+            c1 = sound_rgb(5);
+            synth_set_engine(5, ENG_ORGAN);
+            CHECK(c1 != sound_rgb(5) && sound_rgb(0) != sound_rgb(2), "COLORS: another instrument, another color");
+            synth_set_engine(5, ENG_VA);
+            APP.page = PG_GLOBAL;
+            APP.gpage = 2;
+            shot("globe_sounds");
+            APP.page = PG_MAIN;
+            APP.gpage = 0;
+        }
+        {   /* (new) the selection: knob 4 from the playhead; SHIFT + the track's bottom pad deletes only what it holds */
+            int vis0, vis1;
+            int32_t a = 0, b = 0, len1;
+            looper_rewind();
+            looper_seek_s(7);                    /* the part begins at 7.7 s: this selection holds its first note only */
+            APP.page = PG_MAIN;
+            APP.edit = 1;
+            APP.sel = e;
+            run_ms(60);
+            loupe_knob(3, 2);
+            run_ms(60);
+            CHECK(looper_sel_get(&a, &b) && a == looper_park() && b > a, "SELECT: knob 4 right starts a selection at the playhead");
+            len1 = b - a;
+            loupe_knob(3, 2);
+            run_ms(60);
+            looper_sel_get(&a, &b);
+            CHECK(b - a == 2 * len1, "SELECT: and a second longer each click");
+            loupe_knob(3, -2);
+            run_ms(60);
+            looper_sel_get(&a, &b);
+            CHECK(b - a == len1, "SELECT: left makes it shorter");
+            looper_mark_step(1);                 /* a marker or two, and the picture */
+            looper_seek_s(2);
+            looper_mark_step(1);
+            APP.zoom = 2;
+            APP.pop_until = 0;
+            APP.toast_until = 0;
+            shot("timeline_sel");
+            APP.zoom = 0;
+            looper_mark_step(-1);
+            looper_mark_step(-1);
+            looper_rewind();
+            looper_seek_s(7);
+            vis0 = looper_visible_count(t);
+            APP.shift = 1;
+            loupe_pad(8 + e, 100, 1);
+            run_ms(50);
+            loupe_pad(8 + e, 100, 0);
+            run_ms(60);
+            APP.shift = 0;
+            vis1 = looper_visible_count(t);
+            CHECK(vis0 == 4 && vis1 == 2 && t->len == LP_BAR && t->state == TS_PLAY && looper_has_loop(t),
+                  "SELECT: SHIFT + the bottom pad deletes only the selection, not the track");
+            CHECK(!looper_sel_get(0, 0), "(the selection goes with it)");
+            looper_undo(e);
+            CHECK(looper_visible_count(t) == 4, "SELECT: undo brings what was deleted back");
+            loupe_knob(3, -2);                   /* none: left does nothing */
+            run_ms(60);
+            CHECK(!looper_sel_get(0, 0), "(left with no selection: none)");
+            APP.edit = 0;
+            looper_rewind();
+        }
         {   /* EDIT, knob 3: the zoom; the playhead's step follows it; the timeline view shows the part from its start */
             int32_t p1;
             APP.page = PG_MAIN;
@@ -6599,6 +6698,109 @@ int main(int argc, char **argv)
         looper_stop(0);
         looper_rewind();
         looper_set_timeline(1);
+        looper_set_resume(0);
+        looper_set_timeline(0);
+    }
+
+    {   /* (new) parts with their own sounds: another instrument on the same pad later in the song, the first kept as it was */
+        int pd = -1, q, s1, s2, loaded, snd, ok;
+        int32_t st, ln;
+        track_lp_t *t;
+        looper_set_resume(1);
+        looper_set_timeline(1);
+        looper_stop(0);
+        looper_stop(0);
+        looper_rewind();
+        LP.countin = 0;
+        for (q = 0; q < LP_NTRK && pd < 0; q++)
+            if (LP.t[q].state == TS_EMPTY)
+                pd = q;
+        CHECK(pd >= 0, "(a pad for parts)");
+        t = &LP.t[pd];
+        synth_set_engine(pd, ENG_VA);
+        looper_rec_button(pd);                   /* part A at the start, on the VA */
+        run_ms(100);
+        looper_live(pd, EV_NOTEON, 60, 100);
+        run_ms(200);
+        looper_live(pd, EV_NOTEOFF, 60, 0);
+        run_ms(300);
+        looper_rec_button(pd);
+        run_ms(2400);
+        s1 = t->sound;
+        CHECK(t->state == TS_PLAY && t->once && s1 >= 1 && looper_part_count(pd) == 1, "PARTS: part A recorded, with its sound");
+        synth_set_engine(pd, ENG_ORGAN);         /* another instrument, and the playhead on to 10 seconds */
+        looper_stop(0);
+        looper_rewind();
+        looper_seek_s(10);
+        looper_rec_button(pd);
+        run_ms(100);
+        CHECK(LP.t[pd].state == TS_REC || LP.t[pd].state == TS_ARMED, "PARTS: REC outside the part: a new part");
+        looper_live(pd, EV_NOTEON, 64, 100);
+        run_ms(200);
+        looper_live(pd, EV_NOTEOFF, 64, 0);
+        run_ms(300);
+        looper_rec_button(pd);
+        run_ms(2400);
+        s2 = t->sound;
+        CHECK(looper_part_count(pd) == 2 && s2 >= 1 && s2 != s1 && looper_sound_count() >= 2, "PARTS: part B has its own sound, part A kept");
+        ok = looper_part_get(pd, 1, &st, &ln, &snd, &loaded);
+        CHECK(ok && !loaded && st == 0 && snd == s1 && ln == LP_BAR, "PARTS: part A waits in the store, with its start and sound");
+        synth_set_engine(pd, ENG_KEYS);          /* the track's own sound now: the keys */
+        looper_stop(0);
+        looper_rewind();
+        CHECK(t->sound == s1 && looper_has_loop(t), "PARTS: at the start the track holds part A");
+        looper_play();
+        run_ms(400);
+        CHECK(synth_engine(pd) == ENG_VA, "PARTS: part A plays with its own sound (the VA)");
+        looper_seek_s(10);
+        run_ms(300);
+        CHECK(t->sound == s2 && synth_engine(pd) == ENG_ORGAN, "PARTS: the playhead in part B: it is loaded, the organ sounds");
+        run_ms(3000);
+        CHECK(synth_engine(pd) == ENG_KEYS, "PARTS: after the parts the track has its own sound again (the keys)");
+        looper_stop(0);
+        CHECK(synth_engine(pd) == ENG_KEYS, "PARTS: stopped: the track's own sound");
+        APP.page = PG_MAIN;
+        APP.edit = 1;
+        APP.zoom = 3;
+        APP.sel = pd;
+        APP.pop_until = 0;
+        APP.toast_until = 0;
+        shot("parts_timeline");
+        APP.zoom = 0;
+        APP.edit = 0;
+        APP.page = PG_GLOBAL;
+        APP.gpage = 2;
+        shot("parts_globe");
+        APP.page = PG_MAIN;
+        APP.gpage = 0;
+        {   /* a saved session keeps the parts and their sounds */
+            int sl3 = 4, saved = session_save(sl3), cnt = looper_part_count(pd), nsn = looper_sound_count();
+            int32_t w0 = 0, w1 = 0;
+            int la = 0, lb = 0, sa = 0, sb = 0;
+            looper_part_get(pd, 0, &w0, &w1, &sa, &la);
+            looper_part_get(pd, 1, &w0, &w1, &sb, &lb);
+            looper_clear(pd);
+            looper_parts_forget();
+            CHECK(looper_part_count(pd) == 0 && looper_sound_count() == 0, "(cleared)");
+            CHECK(saved && session_load(sl3) && looper_part_count(pd) == cnt && looper_sound_count() == nsn,
+                  "PARTS: a saved session keeps the parts and their sounds");
+            CHECK(looper_sound(s1) && looper_sound(s1)->eng == ENG_VA && looper_sound(s2) && looper_sound(s2)->eng == ENG_ORGAN,
+                  "PARTS: and each sound is as it was (the VA, the organ)");
+            looper_part_get(pd, 0, &w0, &w1, &sa, &la);
+            looper_part_get(pd, 1, &w0, &w1, &sb, &lb);
+            CHECK((sa == s1 && sb == s2) || (sa == s2 && sb == s1), "PARTS: each part with its own sound again");
+            synth_set_engine(pd, ENG_KEYS);
+        }
+        synth_set_engine(pd, ENG_PLUCK);         /* a new patch now does not touch what was recorded */
+        looper_rewind();
+        looper_play();
+        run_ms(400);
+        CHECK(synth_engine(pd) == ENG_VA && looper_sound(s1) && looper_sound(s1)->eng == ENG_VA, "PARTS: a new instrument chosen: part A still the VA");
+        looper_stop(0);
+        CHECK(synth_engine(pd) == ENG_PLUCK, "PARTS: and the pad has the new one again when stopped");
+        looper_clear(pd);
+        CHECK(looper_part_count(pd) == 0, "PARTS: clearing the pad clears all its parts");
+        looper_rewind();
         looper_set_resume(0);
         looper_set_timeline(0);
     }
