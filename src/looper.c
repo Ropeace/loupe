@@ -388,8 +388,8 @@ static void rebuild(track_lp_t *t)
  * and when no part is on the track it has its own sound again. */
 static lpart_t pt[LP_NTRK][LP_PARTS];
 static uint16_t st_n;                                  /* events the store holds */
-static uint16_t st_tick[LP_STORE] LP_BIG;
-static uint8_t st_kind[LP_STORE] LP_BIG, st_d1[LP_STORE] LP_BIG, st_d2[LP_STORE] LP_BIG;
+static uint16_t st_tick[LP_STORE];                     /* (RAM, not the pool: the build keeps 8 KiB of the pool free) */
+static uint8_t st_kind[LP_STORE], st_d1[LP_STORE], st_d2[LP_STORE];
 static snd_t snds[LP_SOUNDS];
 static uint8_t nsnd;
 static snd_t live[LP_NTRK];                            /* a track's own sound, kept while a part's is on it */

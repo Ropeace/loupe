@@ -228,8 +228,8 @@ uint32_t looper_loop_time_s(void);               /* the place in the longest loo
  * its own start, length and sound; the playhead entering a waiting part loads it, and the track takes its sound. The
  * song's sounds (LP_SOUNDS) are kept once each, however many parts use them */
 #define LP_PARTS 4
-#define LP_SOUNDS 16
-#define LP_STORE 1500            /* events the waiting parts keep, 5 bytes each */
+#define LP_SOUNDS 12
+#define LP_STORE 700             /* events the waiting parts keep, 5 bytes each */
 int looper_part_count(int trk);                  /* parts of the track, the loaded one first */
 int looper_part_get(int trk, int k, int32_t *start, int32_t *len, int *sound, int *loaded);   /* sound: 0 the track's own */
 int looper_part_note(int trk, int k, int n, int32_t *tick, int *note);   /* the n-th note of part k: 1 when there is one */
