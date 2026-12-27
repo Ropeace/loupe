@@ -7,6 +7,7 @@
 #include "looper.h"
 #include "synth.h"
 #include "arp.h"
+#include "remote.h"
 #include "gfx.h"
 #include "setups_data.h"                 /* (16 Dec) SETUPS[], NSETUPS: the built-in setups */
 
@@ -1767,6 +1768,15 @@ void loupe_button(int id, int down)
     case BTN_LEFT:
     case BTN_RIGHT: {
         int d = id == BTN_RIGHT ? 1 : -1;
+        if (s && id == BTN_RIGHT) {              /* SHIFT + >: the selected track's loop to the laptop */
+            if (!LP.t[t].len) {
+                toast("NO LOOP ON THIS TRACK");
+            } else {
+                remote_track_start(t);
+                toast("SENT TO LAPTOP");
+            }
+            break;
+        }
         if (APP.page == PG_SOUND) {
             int n = synth_npages(t);
             APP.sound_page = (uint8_t)((APP.sound_page + n + d) % n);

@@ -25,6 +25,7 @@
  * touched, so a transfer that breaks off leaves the slot as it was. The hash: FNV-1a over the data. Runs in the
  * control context (the firmware's main loop), one request at a time. */
 #include "remote.h"
+#include "looper.h"
 #include "loupe_api.h"
 #include "app.h"
 #include "session.h"
@@ -287,4 +288,46 @@ int remote_screen_frame(uint8_t *out)
     out[4] = seq;
     seq = (uint8_t)((seq + 1) & 127);
     return 5 + remote_pack7(raw, n, out + 5);
+}
+
+static int send_trk = -1, send_i;
+
+void remote_track_start(int trk)
+{
+    send_trk = trk;
+    send_i = 0;
+}
+
+int remote_track_frame(uint8_t *out)
+{
+    uint8_t raw[RM_SCREEN_RAW];
+    const track_lp_t *t;
+    int n = 4, first = send_i == 0, last;
+    if (send_trk < 0)
+        return 0;
+    t = &LP.t[send_trk];
+    for (; send_i < t->nev && n + 5 <= RM_SCREEN_RAW; send_i++) {
+        const lev_t *e = &t->ev[send_i];
+        int note = e->d1 + t->transpose;
+        if (e->kind > EV_NOTEOFF || e->born > t->cur_pass || (e->dead && e->dead <= t->cur_pass) ||
+            note < 0 || note > 127)
+            continue;
+        raw[n++] = (uint8_t)e->etick;
+        raw[n++] = (uint8_t)(e->etick >> 8);
+        raw[n++] = e->kind == EV_NOTEON;
+        raw[n++] = (uint8_t)note;
+        raw[n++] = e->d2;
+    }
+    last = send_i >= t->nev;
+    raw[0] = (uint8_t)send_trk;
+    raw[1] = (uint8_t)((first ? 1 : 0) | (last ? 2 : 0));
+    raw[2] = (uint8_t)t->len;
+    raw[3] = (uint8_t)(t->len >> 8);
+    if (last)
+        send_trk = -1;
+    out[0] = 0x7D;
+    out[1] = 0x4C;
+    out[2] = 0x50;
+    out[3] = 0x4B;
+    return 4 + remote_pack7(raw, n, out + 4);
 }
