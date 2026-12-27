@@ -843,6 +843,18 @@ static void mirror_pump(void)
         remote_send(f, n);
 }
 
+/* a track's loop on its way to the laptop (remote.c), a frame when the queue is empty */
+static void track_pump(void)
+{
+    uint8_t f[RM_SCREEN_FRAME];
+    int n;
+    if (!usb.config || so_w != so_r || sx_busy)
+        return;
+    n = remote_track_frame(f);
+    if (n > 0)
+        remote_send(f, n);
+}
+
 /* what every pass checks: the watchdog, USB, the update protocol, the boot ROM's ways in */
 static void system_poll(void)
 {
@@ -1027,10 +1039,12 @@ static void loupe_main(void)
             }
         }
         leds_poll();
+        track_pump();
         mirror_pump();
         if (lcd_idle()) {
             padled_flush();                             /* (between screen transfers: the same SPI) */
             screen_poll();
+            track_pump();
             mirror_pump();
         }
     }
