@@ -8,6 +8,7 @@
 #include "synth.h"
 #include "arp.h"
 #include "remote.h"
+#include "appmode.h"
 #include "gfx.h"
 #include "setups_data.h"                 /* (16 Dec) SETUPS[], NSETUPS: the built-in setups */
 
@@ -1591,6 +1592,17 @@ void loupe_button(int id, int down)
     if (splash_input(SPL_BTN, id, down))
         return;
     APP.input_at = APP.now;
+    {
+        int a = appmode_button(id == BTN_BT, id == BTN_REC, id == BTN_PLAY, down, APP.now);
+        if (a == 2) {
+            APP.shift = APP.shift_held = 0;
+            toast(appmode_on ? "APP MODE" : "SMK MODE");
+        }
+        if (a) {
+            APP.dirty = 1;
+            return;
+        }
+    }
     if (id == BTN_BT) {                          /* SHIFT: held, or tapped and then used within 3 s (one hand) */
         if (down) {
             APP.shift = APP.shift_held = 1;
@@ -2258,6 +2270,8 @@ static int knob_ok(int k, int delta)
 void loupe_encoder(int k, int delta)             /* each step a choice too (the emulator's wheel, a MIDI knob) */
 {
     APP.input_at = APP.now;
+    if (appmode_knob(k, delta))
+        return;
     if (knob_ok(k, delta))
         knob_turn(k, delta, delta);
 }
@@ -2265,6 +2279,10 @@ void loupe_encoder(int k, int delta)             /* each step a choice too (the 
 void loupe_knob(int k, int steps)                /* the keyboard's own knobs: a choice a whole cycle */
 {
     APP.input_at = APP.now;
+    if (appmode_on) {
+        appmode_knob(k, notch(k, steps));
+        return;
+    }
     if (knob_ok(k, steps))
         knob_turn(k, steps, notch(k, steps));
 }
@@ -2274,6 +2292,8 @@ void loupe_fader(int i, int v)
     int t;
     char b[8];
     if (i < 0 || i >= LP_NFADERS)
+        return;
+    if (appmode_fader(i, v))
         return;
     t = APP.fbank * 4 + i;
     v = lp_clamp(v, 0, 127);
