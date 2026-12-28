@@ -1,7 +1,8 @@
 /* APP MODE: double-click BT and the knobs, faders, REC and PLAY drive the laptop app instead of the keyboard.
  * Works in any firmware that can send MIDI: include this in ONE file, give it midi_send() and a millisecond
  * clock, and call the three functions first thing in your handlers (1 = used, so return).
- * Sent on channel 16: CC20-27 knobs (64 + steps), CC30-33 faders, CC40 REC, CC41 PLAY, CC42 mode. */
+ * Sent on channel 16: CC20-27 knobs (64 + steps), CC30-33 faders, CC40 REC, CC41 PLAY, CC42 mode.
+ * In SMK mode only CC43 (REC) and CC44 (PLAY) are sent. */
 #ifndef APPMODE_H
 #define APPMODE_H
 #include <stdint.h>
@@ -26,6 +27,9 @@ static int appmode_button(int is_bt, int is_rec, int is_play, int down, uint32_t
         appmode_tap = appmode_down && now - appmode_down < 250u ? (now ? now : 1) : 0;
         appmode_down = 0;
     }
+    /* SMK mode: REC and PLAY still do their job, and the app is told too (not with BT held) */
+    if (!appmode_on && down && (is_rec || is_play) && !appmode_down)
+        midi_send(0xBF, is_rec ? 43 : 44, 127);
     if (down && !is_bt)
         appmode_tap = appmode_down = 0;
     if (!appmode_on)
