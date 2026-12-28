@@ -2442,6 +2442,17 @@ void loupe_control(uint32_t now)
 {
     int i;
     APP.now = now;
+    {
+        int i, rec = 127;
+        for (i = 0; i < LP_NTRK && rec == 127; i++)
+            if (LP.xport == XP_PLAYING && (LP.t[i].state == TS_REC || LP.t[i].od))
+                rec = i;
+        if (appmode_tick(now, rec)) {
+            APP.shift = APP.shift_held = 0;
+            APP.dirty = 1;
+            toast(appmode_unlinked ? "APP DISCONNECTED" : "APP CONNECTED");
+        }
+    }
     if (ops_ran) {                               /* (what they changed: on the screen, whole) */
         ops_ran = 0;
         APP.dirty = 1;

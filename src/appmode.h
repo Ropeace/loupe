@@ -2,18 +2,19 @@
  * Works in any firmware that can send MIDI: include this in ONE file, give it midi_send() and a millisecond
  * clock, and call the three functions first thing in your handlers (1 = used, so return).
  * Sent on channel 16: CC20-27 knobs (64 + steps), CC30-33 faders, CC40 REC, CC41 PLAY, CC42 mode.
- * In SMK mode only CC43 (REC) and CC44 (PLAY) are sent. */
+ * In SMK mode: CC44 (PLAY). Both modes: CC45 the track really recording (127 none), CC46 linked (0: not). */
 #ifndef APPMODE_H
 #define APPMODE_H
 #include <stdint.h>
-static int appmode_on;
+static int appmode_on, appmode_unlinked;
+static int appmode_rec_told = 127;
 static uint32_t appmode_tap, appmode_down;   /* when a quick tap ended, when BT went down (0: not) */
 
 /* returns 0: not ours, 1: used, 2: used and the mode just changed */
 static int appmode_button(int is_bt, int is_rec, int is_play, int down, uint32_t now)
 {
     /* a double click: a quick tap, then BT again soon after, with nothing else touched */
-    if (is_bt && down) {
+    if (is_bt && down && !appmode_unlinked) {
         if (appmode_tap && now - appmode_tap >= 40u && now - appmode_tap < 350u) {
             appmode_tap = appmode_down = 0;
             appmode_on = !appmode_on;
@@ -22,14 +23,17 @@ static int appmode_button(int is_bt, int is_rec, int is_play, int down, uint32_t
         }
         appmode_tap = 0;
         appmode_down = now ? now : 1;
+    } else if (is_bt && down) {
+        appmode_down = now ? now : 1;
     }
     if (is_bt && !down) {
         appmode_tap = appmode_down && now - appmode_down < 250u ? (now ? now : 1) : 0;
         appmode_down = 0;
     }
-    /* SMK mode: REC and PLAY still do their job, and the app is told too (not with BT held) */
-    if (!appmode_on && down && (is_rec || is_play) && !appmode_down)
-        midi_send(0xBF, is_rec ? 43 : 44, 127);
+    /* SMK mode: PLAY still does its job, and the app is told too (not with BT held). REC is told by
+     * appmode_tick, when recording really starts: after the count-in */
+    if (!appmode_on && !appmode_unlinked && down && is_play && !appmode_down)
+        midi_send(0xBF, 44, 127);
     if (down && !is_bt)
         appmode_tap = appmode_down = 0;
     if (!appmode_on)
@@ -37,6 +41,25 @@ static int appmode_button(int is_bt, int is_rec, int is_play, int down, uint32_t
     if (down && (is_rec || is_play))
         midi_send(0xBF, is_rec ? 40 : 41, 127);
     return is_bt || is_rec || is_play;
+}
+
+/* call once a frame. rec: the track being recorded now (not counting in), 127 none.
+ * returns 1 when BT has just been held alone for 0.8 s: the app was disconnected or connected again */
+static int appmode_tick(uint32_t now, int rec)
+{
+    if (appmode_down && now - appmode_down >= 800u) {
+        appmode_down = appmode_tap = 0;
+        appmode_unlinked = !appmode_unlinked;
+        appmode_on = 0;
+        appmode_rec_told = 127;
+        midi_send(0xBF, 46, appmode_unlinked ? 0 : 127);
+        return 1;
+    }
+    if (!appmode_unlinked && rec != appmode_rec_told) {
+        appmode_rec_told = rec;
+        midi_send(0xBF, 45, rec);
+    }
+    return 0;
 }
 
 static int appmode_knob(int k, int steps)
