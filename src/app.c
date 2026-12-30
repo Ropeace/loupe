@@ -1609,7 +1609,7 @@ void loupe_button(int id, int down)
     APP.input_at = APP.now;
     {
         int a = appmode_button(id == BTN_BT, id == BTN_REC, id == BTN_PLAY, id == BTN_SEQ, id == BTN_PATCH, id == BTN_PARA,
-                              id == BTN_FX, down, APP.now);
+                              id == BTN_FX, id == BTN_PADBANK, down, APP.now);
         if (a == 2) {
             APP.shift = APP.shift_held = 0;
             toast(appmode_on ? "APP MODE" : "SMK MODE");
@@ -2666,7 +2666,7 @@ static int oct_led(int up)
 uint32_t loupe_pad_rgb(int i)
 {
     if (appmode_sec)
-        return 0x1030A0;                         /* SAMPLER section: dark blue */
+        return 0x606060;                         /* SAMPLER section: gray */
     const track_lp_t *t;
     if (i < 0 || i >= LP_NPADS)
         return 0;
