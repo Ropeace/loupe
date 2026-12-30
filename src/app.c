@@ -925,6 +925,7 @@ static int splash_input(int kind, int i, int down)
 
 void loupe_key(int index, int vel, int down)
 {
+    static uint8_t app_held[LP_NKEYS];           /* the note sent to the app (+1) */
     static uint8_t held[LP_NKEYS];               /* the note each key pressed (+1), so its release ends that note even
                                                   * when OCT, the kit or the track moved while it was held */
     if (index < 0 || index >= LP_NKEYS || splash_input(SPL_KEY, index, down))
@@ -934,8 +935,17 @@ void loupe_key(int index, int vel, int down)
         int n = key_note(index);
         held[index] = (uint8_t)(n + 1);
         play_note(n, key_vel(index, vel), 1);
+        /* APP mode: the app gets every key too (an EXTERNAL track already sends it) */
+        if (appmode_on && synth_engine(APP.sel) != ENG_EXT) {
+            app_held[index] = (uint8_t)(n + 1);
+            midi_send(0x90, n & 127, lp_clamp(key_vel(index, vel), 1, 127));
+        }
     } else {
         play_note(held[index] ? held[index] - 1 : key_note(index), vel, 0);
+        if (app_held[index]) {                   /* (also after APP mode was left: nothing stuck) */
+            midi_send(0x80, (app_held[index] - 1) & 127, 0);
+            app_held[index] = 0;
+        }
         held[index] = 0;
     }
 }
@@ -1593,7 +1603,7 @@ void loupe_button(int id, int down)
         return;
     APP.input_at = APP.now;
     {
-        int a = appmode_button(id == BTN_BT, id == BTN_REC, id == BTN_PLAY, down, APP.now);
+        int a = appmode_button(id == BTN_BT, id == BTN_REC, id == BTN_PLAY, id == BTN_SEQ, down, APP.now);
         if (a == 2) {
             APP.shift = APP.shift_held = 0;
             toast(appmode_on ? "APP MODE" : "SMK MODE");
