@@ -1155,6 +1155,10 @@ void loupe_pad(int i, int vel, int down)
     if (i < 0 || i >= LP_NPADS || splash_input(SPL_PAD, i, down))
         return;
     APP.input_at = APP.now;
+    if (appmode_sec) {                           /* SAMPLER section: the pads are the app's 16 effects */
+        midi_send(0xBF, 60 + i, down ? 127 : 0);
+        return;
+    }
     if (APP.page == PG_SONG && i >= 8) {         /* (17 Dec) the SONG page: a bottom pad writes its scene as the step
                                                   * in hand (its bars as the step before's), and the next step comes */
         if (down) {
@@ -2661,6 +2665,8 @@ static int oct_led(int up)
 
 uint32_t loupe_pad_rgb(int i)
 {
+    if (appmode_sec)
+        return 0x1030A0;                         /* SAMPLER section: dark blue */
     const track_lp_t *t;
     if (i < 0 || i >= LP_NPADS)
         return 0;
