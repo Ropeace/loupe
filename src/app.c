@@ -937,8 +937,9 @@ void loupe_key(int index, int vel, int down)
         play_note(n, key_vel(index, vel), 1);
         /* APP mode: the app gets every key too (an EXTERNAL track already sends it) */
         if (appmode_on && synth_engine(APP.sel) != ENG_EXT) {
-            app_held[index] = (uint8_t)(n + 1);
-            midi_send(0x90, n & 127, lp_clamp(key_vel(index, vel), 1, 127));
+            int k = lp_clamp(LP_KEY_LOW + APP.oct[APP.sel] * 12 + index, 0, 127);    /* key by key, no kit / scale */
+            app_held[index] = (uint8_t)(k + 1);
+            midi_send(0x90, k, lp_clamp(vel, 1, 127));
         }
     } else {
         play_note(held[index] ? held[index] - 1 : key_note(index), vel, 0);
@@ -1603,7 +1604,8 @@ void loupe_button(int id, int down)
         return;
     APP.input_at = APP.now;
     {
-        int a = appmode_button(id == BTN_BT, id == BTN_REC, id == BTN_PLAY, id == BTN_SEQ, down, APP.now);
+        int a = appmode_button(id == BTN_BT, id == BTN_REC, id == BTN_PLAY, id == BTN_SEQ, id == BTN_PATCH, id == BTN_PARA,
+                              id == BTN_FX, down, APP.now);
         if (a == 2) {
             APP.shift = APP.shift_held = 0;
             toast(appmode_on ? "APP MODE" : "SMK MODE");
@@ -2457,6 +2459,13 @@ void loupe_control(uint32_t now)
         for (i = 0; i < LP_NTRK && rec == 127; i++)
             if (LP.xport == XP_PLAYING && (LP.t[i].state == TS_REC || LP.t[i].od))
                 rec = i;
+        static int oct_told = 99;                /* the app's key bar follows OCT */
+        if (!appmode_on) {
+            oct_told = 99;
+        } else if (APP.oct[APP.sel] != oct_told) {
+            oct_told = APP.oct[APP.sel];
+            midi_send(0xBF, 51, 64 + oct_told);
+        }
         if (appmode_tick(now, rec)) {
             APP.shift = APP.shift_held = 0;
             APP.dirty = 1;
