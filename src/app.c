@@ -1150,6 +1150,235 @@ static void mute_pad(int i)
         first[i] = APP.now | 1u;
 }
 
+static const char *const sec_names[224] = {
+    "B1 LOW PASS",
+    "B1 HIGH PASS",
+    "B1 CRUSH",
+    "B1 DRIVE",
+    "B1 ECHO",
+    "B1 REVERB",
+    "B1 STUTTER",
+    "B1 REVERSE",
+    "B1 TAPE STOP",
+    "B1 PITCH DOWN",
+    "B1 PITCH UP",
+    "B1 TREMOLO",
+    "B1 GATE CHOP",
+    "B1 FLANGER",
+    "B1 VINYL",
+    "B1 PUMP",
+    "B2 BIT-CRUSHER",
+    "B2 PITCH-SHIFT",
+    "B2 COMB FILTER",
+    "B2 RING MOD",
+    "B2 REVERB",
+    "B2 STUTTER",
+    "B2 GATE",
+    "B2 RES HP/LP",
+    "B2 CUTTER",
+    "B2 REVERSE",
+    "B2 DUB DELAY",
+    "B2 TEMPO DELAY",
+    "B2 TALKBOX",
+    "B2 VIB/FLANGER",
+    "B2 DIRTY DIST",
+    "B2 COMPRESSOR",
+    "B3 ROBOT",
+    "B3 ALIEN",
+    "B3 DEMON",
+    "B3 CHIPMUNK",
+    "B3 MONSTER",
+    "B3 GHOST",
+    "B3 MEGAPHONE",
+    "B3 RADIO",
+    "B3 TELEPHONE",
+    "B3 UNDERWATER",
+    "B3 WALKIE",
+    "B3 CYBORG",
+    "B3 AIR",
+    "B3 ANGEL",
+    "B3 GIANT",
+    "B3 TINY",
+    "B4 JET",
+    "B4 PHASER",
+    "B4 FLANGER 2",
+    "B4 CHORUS",
+    "B4 DETUNE",
+    "B4 VIBRATO",
+    "B4 WOBBLE",
+    "B4 AUTO WAH",
+    "B4 SWIRL",
+    "B4 LESLIE",
+    "B4 AUTO PAN",
+    "B4 FAST TREM",
+    "B4 HELICOPTER",
+    "B4 SEASICK",
+    "B4 SPIN",
+    "B4 WARBLE",
+    "B5 CHOP 1-8",
+    "B5 CHOP 1-16",
+    "B5 CHOP 1-32",
+    "B5 TRIPLET",
+    "B5 ROLL",
+    "B5 FAST ROLL",
+    "B5 BUILD ROLL",
+    "B5 GLITCH",
+    "B5 SCRATCH",
+    "B5 WAG SCRATCH",
+    "B5 BABY SCRATCH",
+    "B5 REWIND",
+    "B5 SLOW MO",
+    "B5 HALF TIME",
+    "B5 TRANCE",
+    "B5 GRAINS",
+    "B6 RISER",
+    "B6 FALLER",
+    "B6 LASER",
+    "B6 SIREN",
+    "B6 IMPACT",
+    "B6 BRAKE",
+    "B6 SPIN UP",
+    "B6 ZAP",
+    "B6 DIVE",
+    "B6 SWEEP UP",
+    "B6 SWEEP DOWN",
+    "B6 BOOM",
+    "B6 SWELL",
+    "B6 FADE OUT",
+    "B6 BOMB DROP",
+    "B6 WARP",
+    "B7 FILTER",
+    "B7 THIN",
+    "B7 FAT",
+    "B7 BRIGHT",
+    "B7 DARK",
+    "B7 BAND",
+    "B7 NOTCH",
+    "B7 ACID",
+    "B7 METAL",
+    "B7 SHINE",
+    "B7 BELL",
+    "B7 WOOD",
+    "B7 TUBE",
+    "B7 HOLLOW",
+    "B7 NASAL",
+    "B7 SUB BOOST",
+    "B8 DUB",
+    "B8 ROOM",
+    "B8 HALL",
+    "B8 CAVE",
+    "B8 SHIMMER",
+    "B8 SLAPBACK",
+    "B8 PING PONG",
+    "B8 SPACE ECHO",
+    "B8 REV VERB",
+    "B8 WASH",
+    "B8 TANK",
+    "B8 PLATE",
+    "B8 SPRING",
+    "B8 GATE VERB",
+    "B8 DRONE",
+    "B8 INFINITE",
+    "B9 SAW",
+    "B9 SQUARE",
+    "B9 TRIANGLE",
+    "B9 SINE",
+    "B9 PULSE",
+    "B9 BASS SYNTH",
+    "B9 LEAD",
+    "B9 SUB OCT",
+    "B9 OCT UP",
+    "B9 FIFTH",
+    "B9 CHORD",
+    "B9 MINOR CHORD",
+    "B9 STAB",
+    "B9 SYNC LEAD",
+    "B9 FM BELL",
+    "B9 8BIT SYNTH",
+    "B10 VINYL 2",
+    "B10 CASSETTE",
+    "B10 OLD TV",
+    "B10 AM RADIO",
+    "B10 8 BIT",
+    "B10 4 BIT",
+    "B10 DOWNSAMPLE",
+    "B10 FUZZ",
+    "B10 FOLD",
+    "B10 CLIP",
+    "B10 NOISE",
+    "B10 CRACKLE",
+    "B10 DROPOUT",
+    "B10 WOW",
+    "B10 BROKEN",
+    "B10 DUST",
+    "B11 DIVE BOMB",
+    "B11 SOAR",
+    "B11 RINGER",
+    "B11 NO BASS",
+    "B11 NO TREBLE",
+    "B11 QUAKE",
+    "B11 WIND",
+    "B11 HEART GATE",
+    "B11 HALFTIME",
+    "B11 HALF 2X",
+    "B11 GROSS REPEAT",
+    "B11 GROSS BACK",
+    "B11 GROSS TAPE",
+    "B11 GROSS SHUFFLE",
+    "B11 GROSS GATE",
+    "B11 GROSS DOUBLE",
+    "B12 BUILD UP",
+    "B12 PRE DROP",
+    "B12 DROP HIT",
+    "B12 VERSE IN",
+    "B12 CHORUS LIFT",
+    "B12 BREAKDOWN",
+    "B12 TAPE OUT",
+    "B12 SPIN BACK",
+    "B12 ECHO OUT",
+    "B12 WASH OUT",
+    "B12 REV SWELL",
+    "B12 FILTER OUT",
+    "B12 ROLL RISE",
+    "B12 SILENCE CUT",
+    "B12 DJ BRAKE",
+    "B12 OUTRO FADE",
+    "B13 SILK HALL",
+    "B13 CATHEDRAL",
+    "B13 BLOOM",
+    "B13 SHIMMER PRO",
+    "B13 REVERSE BLOOM",
+    "B13 FROZEN SKY",
+    "B13 SPECTRAL BLUR",
+    "B13 CLOUDS",
+    "B13 OCTAVE CLOUD",
+    "B13 WIDE CHORUS",
+    "B13 SUPER WIDE",
+    "B13 ORBIT 8D",
+    "B13 TAPE WARMTH",
+    "B13 TUBE GLUE",
+    "B13 AIR SILK",
+    "B13 LUSH DELAY",
+    "B14 HARMONIZER",
+    "B14 CHOIR",
+    "B14 FORMANT UP",
+    "B14 FORMANT DOWN",
+    "B14 SPECTRAL HOLD",
+    "B14 SPECTRAL BOT",
+    "B14 WHISPER",
+    "B14 GRAIN SCATTER",
+    "B14 REVERSE GRAINS",
+    "B14 PITCH RAIN",
+    "B14 STRING MACHINE",
+    "B14 RESONATOR",
+    "B14 PLUCK STRING",
+    "B14 DREAM LOFI",
+    "B14 PRO PUMP",
+    "B14 VOCAL CHOPS",
+};
+static int sec_held = -1;                        /* the pad under the finger */
+static uint8_t sec_col[16];                     /* SAMPLER pads: 0 black, 1..8 dark colours */
+
 void loupe_pad(int i, int vel, int down)
 {
     if (i < 0 || i >= LP_NPADS || splash_input(SPL_PAD, i, down))
@@ -1157,6 +1386,21 @@ void loupe_pad(int i, int vel, int down)
     APP.input_at = APP.now;
     if (appmode_sec) {                           /* SAMPLER section: the pads are the app's 16 effects */
         midi_send(0xBF, 60 + i, down ? 127 : 0);
+        if (down)
+            sec_held = i;
+        else if (sec_held == i)
+            sec_held = -1;
+        if (down) {                              /* three quick hits: a new dark colour */
+            static uint32_t hit_at[16];
+            static uint8_t hits[16];
+            hits[i] = APP.now - hit_at[i] < 400u ? (uint8_t)(hits[i] + 1) : 1;
+            hit_at[i] = APP.now;
+            if (hits[i] >= 3) {                  /* random, never the same twice */
+                hits[i] = 0;
+                sec_col[i] = (uint8_t)(1 + (sec_col[i] + APP.now % 7u + (sec_col[i] ? 0 : 1)) % 8u);
+                midi_send(0xBF, 96 + i, sec_col[i]);
+            }
+        }
         return;
     }
     if (APP.page == PG_SONG && i >= 8) {         /* (17 Dec) the SONG page: a bottom pad writes its scene as the step
@@ -1212,7 +1456,10 @@ void loupe_pad(int i, int vel, int down)
 
 void loupe_pad_pressure(int i, int v)
 {
-    (void)i;
+    if (appmode_sec) {                           /* SAMPLER section: how hard the pad is held */
+        midi_send(0xBF, 80 + i, lp_clamp(v, 0, 127));
+        return;
+    }
     if (APP.padmode == PM_PLAY)
         push(OP_PRESS, APP.sel, lp_clamp(v, 0, 127), 0);
 }
@@ -1609,7 +1856,7 @@ void loupe_button(int id, int down)
     APP.input_at = APP.now;
     {
         int a = appmode_button(id == BTN_BT, id == BTN_REC, id == BTN_PLAY, id == BTN_SEQ, id == BTN_PATCH, id == BTN_PARA,
-                              id == BTN_FX, id == BTN_PADBANK, down, APP.now);
+                              id == BTN_FX, id == BTN_PADBANK, id == BTN_ARP, down, APP.now);
         if (a == 2) {
             APP.shift = APP.shift_held = 0;
             toast(appmode_on ? "APP MODE" : "SMK MODE");
@@ -2463,6 +2710,20 @@ void loupe_control(uint32_t now)
         for (i = 0; i < LP_NTRK && rec == 127; i++)
             if (LP.xport == XP_PLAYING && (LP.t[i].state == TS_REC || LP.t[i].od))
                 rec = i;
+        static int bank_told;                    /* SEC: bank and effect name on the screen */
+        if (!appmode_sec) {
+            sec_held = -1;
+            bank_told = 0;
+        } else if (sec_held >= 0) {
+            toast(sec_names[appmode_bank * 16 + sec_held]);
+        } else if (bank_told != appmode_bank) {
+            static const char *const banks[14] = {"BANK 1", "BANK 2", "BANK 3", "BANK 4", "BANK 5",
+                                                  "BANK 6", "BANK 7", "BANK 8", "BANK 9", "BANK 10",
+                                                  "BANK 11", "BANK 12",
+                                                  "BANK 13", "BANK 14"};
+            bank_told = appmode_bank;
+            toast(banks[appmode_bank]);
+        }
         static int oct_told = 99;                /* the app's key bar follows OCT */
         if (!appmode_on) {
             oct_told = 99;
@@ -2666,7 +2927,11 @@ static int oct_led(int up)
 uint32_t loupe_pad_rgb(int i)
 {
     if (appmode_sec)
-        return 0x606060;                         /* SAMPLER section: gray */
+        {                             /* SAMPLER section: black, or the pad's dark colour */
+        static const uint32_t dark[9] = {0x000000, 0x500000, 0x502000, 0x404000, 0x004000,
+                                         0x003838, 0x000050, 0x280050, 0x500030};
+        return dark[sec_col[i & 15]];
+    }
     const track_lp_t *t;
     if (i < 0 || i >= LP_NPADS)
         return 0;

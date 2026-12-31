@@ -9,12 +9,13 @@
 #include <stdint.h>
 static int appmode_on, appmode_unlinked;
 static int appmode_sec;                          /* SEC: the app's Sampler section (SEQ twice) */
+static int appmode_bank;                         /* SEC: effect bank, 0..13 */
 static uint32_t appmode_sec_tap;                 /* the first SEQ tap, when (0: none) */
 static int appmode_rec_told = 127;
 static uint32_t appmode_tap, appmode_down;   /* when a quick tap ended, when BT went down (0: not) */
 
 /* returns 0: not ours, 1: used, 2: used and the mode just changed */
-static int appmode_button(int is_bt, int is_rec, int is_play, int is_seq, int is_patch, int is_para, int is_fx, int is_bank, int down, uint32_t now)
+static int appmode_button(int is_bt, int is_rec, int is_play, int is_seq, int is_patch, int is_para, int is_fx, int is_bank, int is_arp, int down, uint32_t now)
 {
     /* a double click: a quick tap, then BT again soon after, with nothing else touched */
     if (is_bt && down && !appmode_unlinked) {
@@ -49,6 +50,7 @@ static int appmode_button(int is_bt, int is_rec, int is_play, int is_seq, int is
         if (appmode_sec_tap && now - appmode_sec_tap < 350u) {
             appmode_sec_tap = 0;
             appmode_sec = !appmode_sec;
+            appmode_bank = 0;
             midi_send(0xBF, 43, appmode_sec ? 127 : 0);
         } else {
             appmode_sec_tap = now ? now : 1;
@@ -57,8 +59,13 @@ static int appmode_button(int is_bt, int is_rec, int is_play, int is_seq, int is
     if (appmode_sec && down && (is_patch || is_para || is_fx))
         midi_send(0xBF, is_patch ? 47 : is_para ? 48 : 49, 127);    /* Gate, Loop, Freeze */
     if (appmode_sec && down && is_bank)
-        midi_send(0xBF, 76, 127);                 /* KNOB BANK: the other 16 effects */
-    return (appmode_sec && is_bank) || is_bt || is_rec || is_play || is_seq || (appmode_sec && (is_patch || is_para || is_fx));
+    {                                             /* KNOB BANK: the next 16 effects */
+        appmode_bank = (appmode_bank + 1) % 14;
+        midi_send(0xBF, 76, appmode_bank);
+    }
+    if (appmode_sec && down && is_arp)
+        midi_send(0xBF, 77, 127);                 /* ARP on / off in the app */
+    return (appmode_sec && is_arp) || (appmode_sec && is_bank) || is_bt || is_rec || is_play || is_seq || (appmode_sec && (is_patch || is_para || is_fx));
 }
 
 /* call once a frame. rec: the track being recorded now (not counting in), 127 none.
