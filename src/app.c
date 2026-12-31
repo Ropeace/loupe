@@ -1377,7 +1377,7 @@ static const char *const sec_names[224] = {
     "B14 VOCAL CHOPS",
 };
 static int sec_held = -1;                        /* the pad under the finger */
-static uint8_t sec_col[16];                     /* SAMPLER pads: 0 black, 1..8 dark colours */
+static uint8_t sec_col[14][16];                     /* SAMPLER pads: 0 black, 1..8 dark colours */
 
 void loupe_pad(int i, int vel, int down)
 {
@@ -1395,10 +1395,14 @@ void loupe_pad(int i, int vel, int down)
             static uint8_t hits[16];
             hits[i] = APP.now - hit_at[i] < 400u ? (uint8_t)(hits[i] + 1) : 1;
             hit_at[i] = APP.now;
-            if (hits[i] >= 3) {                  /* random, never the same twice */
+            if (hits[i] == 3) {                  /* 3: a random dark colour, this bank only */
+                uint8_t *c = &sec_col[appmode_bank][i];
+                *c = (uint8_t)(1 + (*c + APP.now % 7u + (*c ? 0 : 1)) % 8u);
+                midi_send(0xBF, 96 + i, *c);
+            } else if (hits[i] >= 4) {           /* 4: no colour again */
                 hits[i] = 0;
-                sec_col[i] = (uint8_t)(1 + (sec_col[i] + APP.now % 7u + (sec_col[i] ? 0 : 1)) % 8u);
-                midi_send(0xBF, 96 + i, sec_col[i]);
+                sec_col[appmode_bank][i] = 0;
+                midi_send(0xBF, 96 + i, 0);
             }
         }
         return;
@@ -1854,6 +1858,13 @@ void loupe_button(int id, int down)
     if (splash_input(SPL_BTN, id, down))
         return;
     APP.input_at = APP.now;
+    if (appmode_sec && (id == BTN_LEFT || id == BTN_RIGHT)) {    /* < > : previous / next bank */
+        if (down) {
+            appmode_bank = (appmode_bank + (id == BTN_RIGHT ? 1 : 13)) % 14;
+            midi_send(0xBF, 76, appmode_bank);
+        }
+        return;
+    }
     {
         int a = appmode_button(id == BTN_BT, id == BTN_REC, id == BTN_PLAY, id == BTN_SEQ, id == BTN_PATCH, id == BTN_PARA,
                               id == BTN_FX, id == BTN_PADBANK, id == BTN_ARP, down, APP.now);
@@ -2586,6 +2597,10 @@ void loupe_wheel(int which, int v)
 {
     if (which == 0) {
         v = lp_clamp(v, 0, 16383);
+        if (appmode_sec) {                       /* SAMPLER section: the app bends the slice */
+            midi_send(0xBF, 112, v >> 7);
+            return;
+        }
         push(OP_BEND, APP.sel, v & 127, v >> 7);
     } else {
         push(OP_MOD, APP.sel, lp_clamp(v, 0, 127), 0);
@@ -2930,7 +2945,7 @@ uint32_t loupe_pad_rgb(int i)
         {                             /* SAMPLER section: black, or the pad's dark colour */
         static const uint32_t dark[9] = {0x000000, 0x500000, 0x502000, 0x404000, 0x004000,
                                          0x003838, 0x000050, 0x280050, 0x500030};
-        return dark[sec_col[i & 15]];
+        return dark[sec_col[appmode_bank][i & 15]];
     }
     const track_lp_t *t;
     if (i < 0 || i >= LP_NPADS)
