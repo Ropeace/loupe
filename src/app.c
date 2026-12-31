@@ -2657,6 +2657,26 @@ void loupe_midi_in(const uint8_t *m, int len)
             loupe_wheel(0, (m[1] & 127) | (m[2] & 127) << 7);
         break;
     case 0xB0:
+        if (len >= 3 && ch == 15 && m[1] == 113) {      /* the app: the chosen slice's pitch */
+            static char pitch_text[24];
+            int h = (int)m[2] - 64;                     /* half semitones */
+            int w = (h < 0 ? -h : h) / 2, half = (h & 1) ? 5 : 0;
+            const char *dir = h > 0 ? "HIGH +" : "LOW -";
+            char *o = pitch_text;
+            const char *s = h ? dir : "PITCH NORMAL";
+            while (*s)
+                *o++ = *s++;
+            if (h) {
+                if (w >= 10)
+                    *o++ = (char)('0' + w / 10);
+                *o++ = (char)('0' + w % 10);
+                *o++ = '.';
+                *o++ = (char)('0' + half);
+            }
+            *o = 0;
+            toast(pitch_text);
+            break;
+        }
         if (len >= 3 && m[1] == 1)
             loupe_wheel(1, m[2] & 127);
         else if (len >= 3 && m[1] == 64)        /* (17 Dec) a sustain pedal on the other keyboard */
