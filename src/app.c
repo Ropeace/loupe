@@ -1861,14 +1861,13 @@ void loupe_button(int id, int down)
         return;
     APP.input_at = APP.now;
     if (appmode_sec && (id == BTN_CHORD || id == BTN_REPEAT || id == BTN_SCALE)) {
-        if (down || id == BTN_REPEAT)             /* NOTE REPEAT: its release too */
+        if (down || id == BTN_REPEAT || id == BTN_CHORD)             /* NOTE REPEAT: its release too */
             midi_send(0xBF, id == BTN_CHORD ? 116 : id == BTN_REPEAT ? 117 : 118, down ? 127 : 0);
         return;
     }
     if (appmode_sec && (id == BTN_LEFT || id == BTN_RIGHT)) {    /* < > : previous / next bank */
         if (down) {
-            appmode_bank = (appmode_bank + (id == BTN_RIGHT ? 1 : 13)) % 14;
-            midi_send(0xBF, 76, appmode_bank);
+            midi_send(0xBF, 123, id == BTN_RIGHT ? 65 : 63);    /* choose the effect */
         }
         return;
     }
@@ -2610,6 +2609,10 @@ void loupe_wheel(int which, int v)
         }
         push(OP_BEND, APP.sel, v & 127, v >> 7);
     } else {
+        if (appmode_sec) {                       /* SAMPLER section: the effect amount */
+            midi_send(0xBF, 122, lp_clamp(v, 0, 127));
+            return;
+        }
         push(OP_MOD, APP.sel, lp_clamp(v, 0, 127), 0);
     }
 }
