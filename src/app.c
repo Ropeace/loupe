@@ -1376,6 +1376,7 @@ static const char *const sec_names[224] = {
     "B14 PRO PUMP",
     "B14 VOCAL CHOPS",
 };
+static uint8_t sec_seq;                          /* the app: pads are sequences now */
 static int sec_held = -1;                        /* the pad under the finger */
 static uint8_t sec_col[14][16];                     /* SAMPLER pads: 0 black, 1..8 dark colours */
 
@@ -1858,6 +1859,11 @@ void loupe_button(int id, int down)
     if (splash_input(SPL_BTN, id, down))
         return;
     APP.input_at = APP.now;
+    if (appmode_sec && (id == BTN_CHORD || id == BTN_REPEAT || id == BTN_SCALE)) {
+        if (down)                                 /* chord hold, sequence record, reset key */
+            midi_send(0xBF, id == BTN_CHORD ? 116 : id == BTN_REPEAT ? 117 : 118, 127);
+        return;
+    }
     if (appmode_sec && (id == BTN_LEFT || id == BTN_RIGHT)) {    /* < > : previous / next bank */
         if (down) {
             appmode_bank = (appmode_bank + (id == BTN_RIGHT ? 1 : 13)) % 14;
@@ -2657,6 +2663,23 @@ void loupe_midi_in(const uint8_t *m, int len)
             loupe_wheel(0, (m[1] & 127) | (m[2] & 127) << 7);
         break;
     case 0xB0:
+        if (len >= 3 && ch == 15 && (m[1] == 114 || m[1] == 115)) {   /* the app's status text */
+            static char line[24];
+            static int used;
+            if (m[1] == 114) {
+                if (used < 22)
+                    line[used++] = (char)(m[2] & 127);
+            } else {
+                line[used] = 0;
+                used = 0;
+                toast(line);
+            }
+            break;
+        }
+        if (len >= 3 && ch == 15 && m[1] == 119) {
+            sec_seq = m[2] != 0;
+            break;
+        }
         if (len >= 3 && ch == 15 && m[1] == 113) {      /* the app: the chosen slice's pitch */
             static char pitch_text[24];
             int h = (int)m[2] - 64;                     /* half semitones */
@@ -2749,7 +2772,7 @@ void loupe_control(uint32_t now)
         if (!appmode_sec) {
             sec_held = -1;
             bank_told = 0;
-        } else if (sec_held >= 0) {
+        } else if (sec_held >= 0 && !sec_seq) {
             toast(sec_names[appmode_bank * 16 + sec_held]);
         } else if (bank_told != appmode_bank) {
             static const char *const banks[14] = {"BANK 1", "BANK 2", "BANK 3", "BANK 4", "BANK 5",
