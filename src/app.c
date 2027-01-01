@@ -1377,6 +1377,7 @@ static const char *const sec_names[224] = {
     "B14 VOCAL CHOPS",
 };
 static uint8_t sec_seq;                          /* the app: pads are sequences now */
+static uint8_t sec_state[16];                    /* pads: 0 own, 1 recording, 2 saved, 3 playing */
 static int sec_held = -1;                        /* the pad under the finger */
 static uint8_t sec_col[14][16];                     /* SAMPLER pads: 0 black, 1..8 dark colours */
 
@@ -1860,8 +1861,8 @@ void loupe_button(int id, int down)
         return;
     APP.input_at = APP.now;
     if (appmode_sec && (id == BTN_CHORD || id == BTN_REPEAT || id == BTN_SCALE)) {
-        if (down)                                 /* chord hold, sequence record, reset key */
-            midi_send(0xBF, id == BTN_CHORD ? 116 : id == BTN_REPEAT ? 117 : 118, 127);
+        if (down || id == BTN_REPEAT)             /* NOTE REPEAT: its release too */
+            midi_send(0xBF, id == BTN_CHORD ? 116 : id == BTN_REPEAT ? 117 : 118, down ? 127 : 0);
         return;
     }
     if (appmode_sec && (id == BTN_LEFT || id == BTN_RIGHT)) {    /* < > : previous / next bank */
@@ -2676,6 +2677,10 @@ void loupe_midi_in(const uint8_t *m, int len)
             }
             break;
         }
+        if (len >= 3 && ch == 15 && m[1] == 121) {
+            sec_state[m[2] & 15] = (uint8_t)((m[2] >> 4) & 3);
+            break;
+        }
         if (len >= 3 && ch == 15 && m[1] == 119) {
             sec_seq = m[2] != 0;
             break;
@@ -2986,6 +2991,10 @@ uint32_t loupe_pad_rgb(int i)
 {
     if (appmode_sec)
         {                             /* SAMPLER section: black, or the pad's dark colour */
+        if (sec_state[i & 15])
+            return sec_state[i & 15] == 1 ? 0xA00000u : sec_state[i & 15] == 2 ? 0x006000u : 0x00C000u;
+        if (sec_seq)
+            return 0x000000;
         static const uint32_t dark[9] = {0x000000, 0x500000, 0x502000, 0x404000, 0x004000,
                                          0x003838, 0x000050, 0x280050, 0x500030};
         return dark[sec_col[appmode_bank][i & 15]];

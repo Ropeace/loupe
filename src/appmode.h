@@ -10,6 +10,7 @@
 static int appmode_on, appmode_unlinked;
 static int appmode_sec;                          /* SEC: the app's Sampler section (SEQ twice) */
 static int appmode_bank;                         /* SEC: effect bank, 0..13 */
+static uint32_t appmode_bank_tap;               /* the first KNOB BANK tap (0: none) */
 static uint32_t appmode_sec_tap;                 /* the first SEQ tap, when (0: none) */
 static int appmode_rec_told = 127;
 static uint32_t appmode_tap, appmode_down;   /* when a quick tap ended, when BT went down (0: not) */
@@ -59,9 +60,13 @@ static int appmode_button(int is_bt, int is_rec, int is_play, int is_seq, int is
     if (appmode_sec && down && (is_patch || is_para || is_fx))
         midi_send(0xBF, is_patch ? 47 : is_para ? 48 : 49, 127);    /* Gate, Loop, Freeze */
     if (appmode_sec && down && is_bank)
-    {                                             /* KNOB BANK: the next 16 effects */
-        appmode_bank = (appmode_bank + 1) % 14;
-        midi_send(0xBF, 76, appmode_bank);
+    {                                             /* KNOB BANK: once next bank, twice sequences */
+        if (appmode_bank_tap && now - appmode_bank_tap < 350u) {
+            appmode_bank_tap = 0;
+            midi_send(0xBF, 120, 127);
+        } else {
+            appmode_bank_tap = now ? now : 1;
+        }
     }
     if (appmode_sec && down && is_arp)
         midi_send(0xBF, 77, 127);                 /* ARP on / off in the app */
@@ -72,6 +77,13 @@ static int appmode_button(int is_bt, int is_rec, int is_play, int is_seq, int is
  * returns 1 when BT has just been held alone for 0.8 s: the app was disconnected or connected again */
 static int appmode_tick(uint32_t now, int rec)
 {
+    if (appmode_bank_tap && now - appmode_bank_tap >= 350u) {  /* a single KNOB BANK tap */
+        appmode_bank_tap = 0;
+        if (appmode_sec) {
+            appmode_bank = (appmode_bank + 1) % 14;
+            midi_send(0xBF, 76, appmode_bank);
+        }
+    }
     if (appmode_sec_tap && now - appmode_sec_tap >= 350u) {    /* a single SEQ tap */
         appmode_sec_tap = 0;
         if (appmode_sec)
