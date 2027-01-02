@@ -1865,6 +1865,11 @@ void loupe_button(int id, int down)
             midi_send(0xBF, id == BTN_CHORD ? 116 : id == BTN_REPEAT ? 117 : 118, down ? 127 : 0);
         return;
     }
+    if (appmode_sec && id == BTN_GLOBE) {
+        if (down)                                 /* the app's plain studio effects */
+            midi_send(0xBF, 124, 127);
+        return;
+    }
     if (appmode_sec && (id == BTN_LEFT || id == BTN_RIGHT)) {    /* < > : previous / next bank */
         if (down) {
             midi_send(0xBF, 123, id == BTN_RIGHT ? 65 : 63);    /* choose the effect */
